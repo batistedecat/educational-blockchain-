@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Virtual environments
+env_bapicoin/
+.venv/
+venv/
+
+# IDE settings (PyCharm)
+.idea/
+
+# Local node data and wallets: never commit private keys
+data/
+*.wallet.json
+wallet.json

@@ -1,0 +1,6 @@
+# Minimal dependencies for running a Bapicoin node, wallet or miner.
+# The Streamlit frontend needs the full requirements.txt instead.
+cryptography>=44.0
+Flask==3.1.2
+gunicorn==25.0.2
+requests==2.32.5
