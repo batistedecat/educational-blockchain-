@@ -11,7 +11,7 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 
 from . import __version__
 from .chain import Blockchain
@@ -22,6 +22,10 @@ from .storage import Storage
 from .transaction import ValidationError, format_amount, tx_id
 
 log = logging.getLogger(__name__)
+
+# The web interface (plain HTML, CSS and JavaScript) is served by the node
+# itself, so one server hosts both the API and the website.
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
 
 @dataclass
@@ -157,8 +161,9 @@ def create_app(config: NodeConfig | None = None) -> Flask:
     chain = node.blockchain
     limiter = RateLimiter(config.requests_per_minute)
 
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder=WEB_DIR, static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024  # refuse huge request bodies
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0  # browsers re-check the web files on each visit
     app.extensions["bapicoin_node"] = node
 
     def error(message, status=400):
@@ -179,8 +184,15 @@ def create_app(config: NodeConfig | None = None) -> Flask:
 
     # ---------------------------------------------------------------- info
 
+    def wants_html() -> bool:
+        """Browsers ask for HTML; programs (other nodes, the CLI, curl) get JSON."""
+        best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+        return best == "text/html" and request.args.get("format") != "json"
+
     @app.get("/")
     def info():
+        if wants_html():
+            return web_page()
         last = chain.last_block
         return jsonify(
             {
@@ -195,6 +207,18 @@ def create_app(config: NodeConfig | None = None) -> Flask:
                 "peers": node.peers.list(),
             }
         )
+
+    def web_page():
+        with open(os.path.join(WEB_DIR, "index.html"), encoding="utf-8") as page:
+            # The version in the asset URLs makes browsers fetch new files after an update.
+            html = page.read().replace("__VERSION__", __version__)
+        response = Response(html, mimetype="text/html")
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.get("/app")
+    def web_app():
+        return web_page()
 
     @app.get("/health")
     @app.get("/test_connection")  # old name, kept for older frontends

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BapiCoin</title>
+  <meta name="description" content="BapiCoin is a small practice cryptocurrency that shows, step by step, how blockchains like Bitcoin work.">
+  <meta name="theme-color" content="#f5f5f2">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/static/app.css?v=__VERSION__">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#mine" aria-label="BapiCoin home">
+        <svg class="brand-mark" viewBox="0 0 28 20" aria-hidden="true">
+          <rect x="1" y="3" width="11" height="14" rx="2"></rect>
+          <rect x="16" y="3" width="11" height="14" rx="2"></rect>
+          <path d="M12 10h4"></path>
+        </svg>
+        <span>BapiCoin</span>
+      </a>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#mine" data-route="mine">Mine</a>
+        <a href="#explorer" data-route="explorer">Explorer</a>
+        <a href="#send" data-route="send">Send</a>
+        <a href="#wallet" data-route="wallet">Wallet</a>
+        <a href="#learn" data-route="learn">Learn</a>
+      </nav>
+      <a class="wallet-chip" href="#wallet" id="wallet-chip" title="Your balance">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="chip-balance">…</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="nextstep" id="nextstep" hidden></div>
+
+  <main id="main" class="page" tabindex="-1">
+    <p class="loading">Loading…</p>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>BapiCoin is a practice network for learning. Its coins have no value.</span>
+      <span id="footer-node"></span>
+    </div>
+  </footer>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <noscript><p class="noscript">This site needs JavaScript to talk to the BapiCoin network.</p></noscript>
+  <script type="module" src="/static/app.js?v=__VERSION__"></script>
+</body>
+</html>

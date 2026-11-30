@@ -29,6 +29,9 @@ Homepage = "https://github.com/batistedecat/Bapicoin-blockchain-"
 [tool.setuptools]
 packages = ["bapicoin"]
 
+[tool.setuptools.package-data]
+bapicoin = ["web/*", "web/vendor/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
