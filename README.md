@@ -38,7 +38,8 @@ Instead of pretending to know what it is, I decided to build a simple blockchain
 - **Peer-to-peer gossip** of transactions and blocks, and peer discovery
 - **Consensus**: the valid chain with the most cumulative work wins
 - **Persistence** to disk
-- A test suite with 71 tests
+- **Names**: claim a name like `ella` with a signed record, then anyone can pay `ella`
+- A test suite with 84 tests
 
 ---
 
@@ -72,6 +73,22 @@ says what to do next. It has five sections:
 The wallet is created in the browser and kept there (`localStorage`): the
 private key never leaves your device, and payments are signed in the page.
 
+**Names.** The first step on the site is choosing a name. After that, people
+can pay "ella" instead of a 44-character address, and payments read as
+"bob pays ella 2 BAPI" in the explorer and the history. How it works
+(`bapicoin/names.py`):
+
+* A name is claimed with a small record signed by the wallet's private key, so
+  nobody can claim a name for an address they don't own.
+* Each name belongs to one address and each address has one name, for good:
+  the first claim a node sees wins and can never be replaced.
+* Nodes copy each other's name records, so a name claimed on one node reaches
+  the others.
+* Names are a directory next to the chain, not part of the blocks: a payment
+  still goes to the address, and the name is only a shortcut to it. Two nodes
+  that were cut off from each other could accept the same name for different
+  people; on a real network this is solved by writing names into blocks.
+
 To try it locally, run a node (`python -m bapicoin node --port 5001`) and open
 http://localhost:5001. Add `?node=https://other-node` to the page address to
 use the page with another node.
@@ -102,6 +119,7 @@ In a second terminal, create a wallet, mine and check your balance:
 
 ```bash
 python -m bapicoin wallet new          # saves your private key in wallet.json
+python -m bapicoin wallet name ella    # optional: others can now pay "ella"
 python -m bapicoin mine --blocks 3     # your computer does the Proof of Work
 python -m bapicoin wallet balance
 ```
@@ -109,7 +127,7 @@ python -m bapicoin wallet balance
 Send coins to someone:
 
 ```bash
-python -m bapicoin wallet send --to bapi1234...abcd --amount 1.5
+python -m bapicoin wallet send --to bob --amount 1.5    # a name or an address
 python -m bapicoin mine                # confirm it in the next block
 ```
 
@@ -240,7 +258,8 @@ be more than about 600,000 BAPI.
 | `bapicoin/transaction.py` | Creating, signing and checking transactions |
 | `bapicoin/block.py` | Block header, merkle root, Proof of Work, genesis |
 | `bapicoin/chain.py` | Validation, balances, mempool, consensus |
-| `bapicoin/storage.py` | Saving the chain to disk |
+| `bapicoin/storage.py` | Saving the chain and the names to disk |
+| `bapicoin/names.py` | Names for addresses (signed claims) |
 | `bapicoin/p2p.py` | Peers, gossip |
 | `bapicoin/node.py` | HTTP API (Flask), also serves the website |
 | `bapicoin/web/` | Website: HTML, CSS and JavaScript (mining, signing and checks run in the browser) |
@@ -265,6 +284,10 @@ be more than about 600,000 BAPI.
 | GET | `/balance/<address>` | Balance and next nonce of an address |
 | GET | `/mining/template?address=bapi...` | Block to mine (used by `bapicoin mine`) |
 | POST | `/mine` | Let the node mine one block: `{"miner_address": "bapi..."}` |
+| GET | `/names` | Every name and its address |
+| GET | `/names/<name>` | The address behind a name |
+| GET | `/names/address/<address>` | The name of an address |
+| POST | `/names` | Claim a name: `{"record": {...}}` signed by the wallet (see `names.py`) |
 | GET | `/nodes` | Known peers |
 | POST | `/nodes/register` | Add peers: `{"nodes": ["http://host:port"]}` |
 | GET | `/nodes/resolve` | Sync with peers now |
