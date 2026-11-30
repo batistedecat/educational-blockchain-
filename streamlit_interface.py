@@ -140,32 +140,64 @@ BALANCE = balance_info["balance"] if balance_info else 0
 # ================================================================ sidebar
 
 with st.sidebar:
-    st.subheader("Network")
-    if ONLINE:
-        a, b = st.columns(2)
-        a.metric("Blocks", info["height"] + 1)
-        b.metric("Pending txs", info["mempool_size"])
-        a.metric("Difficulty", compact(info["difficulty"]), help=f"Expected number of hashes per block: {info['difficulty']:,}.")
-        b.metric("Peers", len(info["peers"]))
-        st.caption(f"Connected to `{URL}`")
-    else:
-        st.error(f"Node unavailable: {info_error}")
-        st.caption("The Learn section works without a connection.")
-    st.divider()
-    st.subheader("Wallet")
-    st.caption("Address")
+    st.subheader("Your wallet")
+    st.caption("Your address. Share it so others can send you coins (use the copy icon).")
     st.code(ADDRESS, language=None, wrap_lines=True)
     st.metric("Balance", bapi(BALANCE))
     if st.button("Refresh", width="stretch"):
         refresh()
         st.rerun()
+    st.divider()
+    st.subheader("Network")
+    if ONLINE:
+        a, b = st.columns(2)
+        a.metric("Blocks", info["height"] + 1, help="How many blocks the chain has. Each block holds a group of payments.")
+        b.metric("Waiting", info["mempool_size"], help="Payments sent but not yet put into a block.")
+        a.metric("Difficulty", compact(info["difficulty"]), help=f"How many guesses it takes, on average, to mine one block: {info['difficulty']:,}.")
+        b.metric("Peers", len(info["peers"]), help="Other computers running a copy of the chain.")
+        st.caption(f"Node: `{URL}`")
+    else:
+        st.error(f"Cannot reach the node: {info_error}")
+        st.caption("The Learn section still works offline.")
 
 # ================================================================= header
 
 st.title("BapiCoin")
-st.caption(
-    "An educational proof-of-work blockchain. This is a test network and its coins have no monetary value."
+st.write(
+    "BapiCoin is a small cryptocurrency built to show how blockchains like Bitcoin work. "
+    "You get a wallet automatically. Mine blocks to earn coins, send them to others, and look inside the chain. "
+    "The coins are for practice only and have no real value."
 )
+
+with st.expander("New to this? What is a blockchain, in plain words"):
+    st.markdown(
+        """
+Imagine a notebook that records every payment ever made, where **thousands of people each keep an identical
+copy**. Nobody owns the notebook and nobody can secretly rewrite it.
+
+- **Pages are blocks.** New payments are written on a new page, and each page is sealed with a code that depends
+  on everything written on it and on the page before. Change one word on an old page and every seal after it
+  breaks, so everyone notices.
+- **Mining is how a page gets added.** Sealing a page requires solving a puzzle that takes a lot of computer
+  guesses. Whoever solves it first adds the page and is paid in new coins. Because the puzzle is hard, nobody
+  can quickly rewrite many pages.
+- **Your wallet is a secret key.** It lets you sign payments, like a signature only you can make. Without it,
+  nobody can spend your coins, and nobody can undo it for you if you lose it.
+
+That is all a cryptocurrency like Bitcoin is: this notebook, these rules, and many computers checking each other.
+BapiCoin works exactly the same way, just smaller, so you can see every step.
+"""
+    )
+
+pending_count = (balance_info["next_nonce"] - balance_info["nonce"]) if balance_info else 0
+if ONLINE:
+    if BALANCE == 0 and pending_count == 0:
+        next_step = "Next step: open **Mine** and mine your first block to receive 3 BAPI."
+    elif pending_count:
+        next_step = "Next step: your payment is waiting. Mine a block to make it final."
+    else:
+        next_step = "Next step: send some BAPI to a friend in **Send**, or explore the chain in **Explorer**."
+    st.markdown(next_step)
 
 tab_mine, tab_send, tab_wallet, tab_explore, tab_learn = st.tabs(
     ["Mine", "Send", "Wallet", "Explorer", "Learn"]
@@ -173,7 +205,7 @@ tab_mine, tab_send, tab_wallet, tab_explore, tab_learn = st.tabs(
 
 
 def need_network():
-    st.warning("This section needs a connection to the node. Use Refresh in the sidebar to retry.")
+    st.warning("This part needs a connection to the node. Press Refresh in the sidebar to try again.")
 
 
 # ================================================================== MINE
@@ -184,12 +216,14 @@ def mine_one_block(number: int, total: int):
     Returns a one-line summary if the block was added, otherwise None."""
     template, error = api("GET", f"/mining/template?address={ADDRESS}")
     if error:
-        st.error(f"Could not get a block template: {error}")
+        st.error(f"Could not start mining: {error}")
         return None
 
-    difficulty = template["difficulty"]
     with st.status(f"Mining block {template['index']} ({number} of {total})", expanded=True) as status:
-        st.caption(f"Target: `{blk.target_for(difficulty):064x}`")
+        st.caption(
+            "Searching for a number that gives this block a fingerprint (hash) below the target. "
+            "Each guess changes the fingerprint completely, so the only way is to keep trying."
+        )
         progress = st.empty()
         started = time.monotonic()
         nonce, block = 0, None
@@ -200,10 +234,10 @@ def mine_one_block(number: int, total: int):
                 sample = blk.hash_header({**template, "nonce": nonce})
                 elapsed = time.monotonic() - started
                 progress.markdown(
-                    f"{nonce:,} hashes in {elapsed:.1f} s ({nonce / max(elapsed, 0.001):,.0f} H/s)  \n"
-                    f"Last hash: `{sample}`"
+                    f"Guesses so far: **{nonce:,}** ({nonce / max(elapsed, 0.001):,.0f} per second)  \n"
+                    f"Latest fingerprint: `{sample}`"
                 )
-                if elapsed > 60:  # take a fresh template with the newest transactions
+                if elapsed > 60:  # take a fresh template with the newest payments
                     template, error = api("GET", f"/mining/template?address={ADDRESS}")
                     if error:
                         status.update(label=f"Mining stopped: {error}", state="error")
@@ -211,101 +245,114 @@ def mine_one_block(number: int, total: int):
                     nonce, started = 0, time.monotonic()
         elapsed = time.monotonic() - started
         progress.markdown(
-            f"Valid nonce {block['nonce']:,} found after {block['nonce'] + 1:,} hashes in {elapsed:.1f} s  \n"
-            f"Block hash: `{block['hash']}`"
+            f"Found after **{block['nonce'] + 1:,}** guesses in {elapsed:.1f} seconds.  \n"
+            f"Winning fingerprint: `{block['hash']}`"
         )
         result, error = api("POST", "/blocks", json={"block": block}, retries=1)
         if error:
-            status.update(label=f"Block rejected by the node: {error}", state="error")
+            status.update(label=f"The node did not accept the block: {error}", state="error")
             return None
         if result.get("message") != "block added":
-            status.update(label="Another miner found this block first.", state="error")
+            status.update(label="Someone else mined this block first. Try again.", state="error")
             return None
         reward = block["transactions"][0]["amount"]
         confirmed = len(block["transactions"]) - 1
         summary = (
-            f"Block {block['index']}: {block['nonce'] + 1:,} hashes, {elapsed:.1f} s, reward {bapi(reward)}"
-            + (f", {confirmed} transaction(s) confirmed" if confirmed else "")
+            f"Block {block['index']}: {block['nonce'] + 1:,} guesses, {elapsed:.1f} s, earned {bapi(reward)}"
+            + (f", {confirmed} payment(s) made final" if confirmed else "")
         )
         status.update(label=summary, state="complete", expanded=False)
         return summary
 
 
+def mine_and_rerun(how_many: int) -> None:
+    summaries = [line for i in range(1, how_many + 1) if (line := mine_one_block(i, how_many))]
+    if summaries:
+        st.session_state.mine_report = summaries
+        refresh()
+        st.rerun()  # redraw everything with the new balance and chain
+
+
 with tab_mine:
-    st.subheader("Mining")
+    st.subheader("Mine")
     st.write(
-        "Mining adds a new block to the chain. The miner repeatedly hashes the block header with a "
-        "different nonce until the hash falls below the network's target. The first valid block earns "
-        "the block reward plus the fees of the transactions it includes."
+        "Mining is how new blocks are added to the chain. To add a block, a computer has to win a guessing "
+        "game: find a number that gives the block a fingerprint starting with enough zeros. "
+        "Whoever finds it first gets **3 BAPI** plus the tips of the payments in that block."
     )
     if not ONLINE:
         need_network()
     else:
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Block reward", bapi(3 * COIN))
-        c2.metric("Expected hashes per block", f"{info['difficulty']:,}")
-        c3.metric("Pending transactions", info["mempool_size"])
-
-        how_many = st.segmented_control("Blocks to mine", [1, 3, 5, 10], default=1)
-        go = st.button("Start mining", type="primary")
-
         report = st.session_state.pop("mine_report", None)
         if report:
-            st.success(f"Mined {len(report)} block(s). New balance: {bapi(BALANCE)}.")
+            st.success(f"Mined {len(report)} block(s). Your balance is now {bapi(BALANCE)}.")
             for line in report:
                 st.text(line)
 
-        if go:
-            how_many = how_many or 1
-            summaries = [line for i in range(1, how_many + 1) if (line := mine_one_block(i, how_many))]
-            if summaries:
-                st.session_state.mine_report = summaries
-                refresh()
-                st.rerun()  # redraw everything with the new balance and chain
+        how_many = st.segmented_control("How many blocks?", [1, 3, 5, 10], default=1)
+        if st.button("Start mining", type="primary"):
+            mine_and_rerun(how_many or 1)
+        st.caption(
+            f"One block takes about {info['difficulty']:,} guesses. "
+            "That usually means a few seconds here."
+        )
 
-        with st.expander("How mining works"):
+        with st.expander("What happens when I press Start mining?"):
             st.markdown(
                 """
-1. **Select transactions.** The miner takes pending transactions from the mempool and adds a
-   coinbase transaction that pays the reward to its own address.
-2. **Build the header.** The header holds the previous block's hash, the merkle root of the
-   transactions, a timestamp, the difficulty and the nonce.
-3. **Search.** The miner hashes the header with SHA-256. If the hash, read as a 256-bit number, is
-   below `2^256 / difficulty`, the block is valid. Otherwise it increments the nonce and tries again.
-4. **Broadcast.** The block is sent to the network. Every node verifies it with a single hash and
-   appends it to its copy of the chain.
+1. **Collect payments.** The app takes the payments that are waiting and adds one more: a reward of
+   3 BAPI to your address.
+2. **Make a block.** The block contains those payments, the fingerprint of the previous block (this is what
+   links the blocks into a chain), the time, and an empty slot for a number called the *nonce*.
+3. **Guess.** It puts a number in the slot and calculates the block's fingerprint with SHA-256. If the
+   fingerprint is small enough, the block is valid. If not, it tries the next number. It usually needs
+   about a million tries.
+4. **Share.** The finished block is sent to the network. Other computers check it with a single calculation
+   and add it to their copy of the chain. Your reward is now part of the chain.
 
-The difficulty is recalculated every 10 blocks to target one block every 30 seconds.
-Mining here runs on the web app's server. To mine on your own machine, run `python -m bapicoin mine`.
+If many blocks are mined quickly, the game automatically gets harder, so that a new block appears about
+every 30 seconds. The guessing here runs on the website's server. You can also mine on your own computer
+with `python -m bapicoin mine`.
 """
             )
 
 # ================================================================== SEND
 
+def confirm_pending_payments(key: str) -> None:
+    """A shortcut to make waiting payments final without switching tabs."""
+    if pending_count:
+        st.info(f"You have {pending_count} payment(s) waiting. They become final when the next block is mined.")
+        if st.button("Mine a block now", key=key):
+            mine_and_rerun(1)
+
+
 with tab_send:
     st.subheader("Send")
     if not ONLINE:
         need_network()
-    elif BALANCE == 0:
-        st.info("Your balance is 0. Mine a block first to receive the block reward.")
+    elif BALANCE == 0 and pending_count == 0:
+        st.info("You don't have any coins yet. Mine a block in the Mine tab first; it only takes a few seconds.")
     else:
-        st.caption(f"Available: {bapi(BALANCE)}")
+        st.write(
+            f"You have **{bapi(BALANCE)}**. To pay someone, you need their address. "
+            "They can find it in the sidebar of this page on their own device."
+        )
         with st.form("send_form", clear_on_submit=False):
-            recipient = st.text_input("Recipient address", placeholder="bapi...")
+            recipient = st.text_input("Their address", placeholder="bapi...")
             c1, c2 = st.columns(2)
-            amount = c1.number_input("Amount (BAPI)", min_value=0.00000001, value=1.0, step=0.5, format="%.8f")
+            amount = c1.number_input("Amount (BAPI)", min_value=0.0001, value=1.0, step=0.5, format="%.4f")
             fee = c2.number_input(
-                "Fee (BAPI)", min_value=0.0, value=0.0001, step=0.0001, format="%.8f",
-                help="Paid to the miner who includes the transaction. Miners favour higher fees.",
+                "Tip for the miner (BAPI)", min_value=0.0, value=0.0001, step=0.0001, format="%.4f",
+                help="Miners choose which payments to put in their block. A tip (called a fee) makes yours more attractive.",
             )
-            send = st.form_submit_button("Sign and send", type="primary")
+            send = st.form_submit_button("Send", type="primary")
         if send:
             try:
                 recipient = recipient.strip()
                 if not crypto.is_valid_address(recipient):
-                    raise ValidationError("Invalid address. An address is 'bapi' followed by 40 hexadecimal characters.")
+                    raise ValidationError("That is not a valid address. An address starts with 'bapi' and has 44 characters in total.")
                 if recipient == ADDRESS:
-                    raise ValidationError("The recipient is your own address.")
+                    raise ValidationError("That is your own address. Enter someone else's.")
                 nonce_info, error = api("GET", f"/balance/{ADDRESS}")
                 if error:
                     raise ValidationError(error)
@@ -317,56 +364,68 @@ with tab_send:
             else:
                 result, error = api("POST", "/transactions/new", json=tx, retries=1)
                 if error:
-                    st.error(f"Rejected by the node: {error}")
+                    if "insufficient funds" in error:
+                        error = "You don't have enough BAPI for this amount plus the tip."
+                    st.error(f"Payment refused: {error}")
                 else:
+                    st.session_state.send_report = {"tx": tx, "tx_id": result["tx_id"]}
                     refresh()
-                    st.success(
-                        f"Transaction accepted into the mempool. It will be confirmed in the next mined block."
-                    )
-                    st.caption(f"Transaction id: `{result['tx_id']}`")
-                    with st.expander("Signed transaction", expanded=True):
-                        st.write(
-                            "The wallet signs every field except the signature with your private key. Nodes "
-                            "verify the signature against the included public key, so the transaction cannot "
-                            "be altered or forged. The nonce is the number of transactions previously sent from "
-                            "this address, which prevents the same transaction from being replayed."
-                        )
-                        st.json(tx)
+                    st.rerun()  # redraw with the new balance and the waiting payment
+
+        report = st.session_state.pop("send_report", None)
+        if report:
+            tx = report["tx"]
+            st.success(
+                f"Payment of {bapi(tx['amount'])} sent. It is now waiting to be put into a block. "
+                "Mine a block to make it final."
+            )
+            with st.expander("What did my wallet just do?"):
+                st.write(
+                    "Your wallet created the payment below and **signed** it with your secret key. "
+                    "A signature works like a seal that only your key can make, but anyone can check. "
+                    "Every computer in the network checks it, so nobody can change the amount or "
+                    "spend your coins without your key. The *nonce* counts how many payments you have "
+                    "sent, so the same payment can never be used twice."
+                )
+                st.json(tx)
+                st.caption(f"Payment id: `{report['tx_id']}`")
+        confirm_pending_payments("confirm_send")
 
 # ================================================================ WALLET
 
 with tab_wallet:
     st.subheader("Wallet")
     st.write(
-        "A wallet is a private key. The public key is derived from it with Ed25519, and the address is "
-        "derived from the public key with SHA-256."
+        "Your wallet is really just one secret number, your **private key**. From it, two other values are "
+        "calculated. You can go from the private key to the address, but never back."
     )
 
     public_key = crypto.public_key_from_private(my_key())
     k1, k2, k3 = st.columns(3)
     with k1:
-        st.markdown("**Private key**")
-        if st.toggle("Reveal"):
+        st.markdown("**1. Private key (secret)**")
+        if st.toggle("Show"):
             st.code(my_key(), language=None, wrap_lines=True)
         else:
             st.code("•" * 32, language=None)
-        st.caption("Secret. Anyone holding it controls the funds.")
+        st.caption("Like a password that can never be reset. Whoever has it controls the coins.")
     with k2:
-        st.markdown("**Public key**")
+        st.markdown("**2. Public key**")
         st.code(public_key, language=None, wrap_lines=True)
-        st.caption("Shared in every transaction you sign, so nodes can verify the signature.")
+        st.caption("Calculated from the private key. Others use it to check your signatures.")
     with k3:
-        st.markdown("**Address**")
+        st.markdown("**3. Address**")
         st.code(ADDRESS, language=None, wrap_lines=True)
-        st.caption("'bapi' + first 40 hex characters of SHA-256(public key).")
+        st.caption("A short fingerprint of the public key. This is what you share to get paid.")
 
     if ONLINE and balance_info:
         b1, b2, b3 = st.columns(3)
-        b1.metric("Confirmed balance", bapi(balance_info["balance"]))
-        b2.metric("Transactions sent", balance_info["nonce"])
-        b3.metric("Pending", balance_info["next_nonce"] - balance_info["nonce"])
+        b1.metric("Balance", bapi(balance_info["balance"]))
+        b2.metric("Payments sent", balance_info["nonce"])
+        b3.metric("Waiting", pending_count)
+        confirm_pending_payments("confirm_wallet")
 
-        st.markdown("**Recent activity** (last 100 blocks)")
+        st.markdown("**History** (last 100 blocks)")
         start = max(0, info["height"] - 99)
         recent, _ = cached_get(f"/blocks?start={start}&limit=100")
         pending, _ = cached_get("/mempool")
@@ -374,23 +433,23 @@ with tab_wallet:
         for tx in (pending or {}).get("transactions", []):
             if ADDRESS in (tx["sender"], tx["recipient"]):
                 sent = tx["sender"] == ADDRESS
-                rows.append({"type": "Sent" if sent else "Received", "amount": f"{'-' if sent else '+'}{format_amount(tx['amount'])}", "counterparty": short(tx["recipient"] if sent else tx["sender"], 16), "block": "pending", "time": ""})
+                rows.append({"what": "Sent" if sent else "Received", "amount (BAPI)": f"{'-' if sent else '+'}{format_amount(tx['amount'])}", "other address": short(tx["recipient"] if sent else tx["sender"], 16), "status": "waiting", "time": ""})
         for b in reversed((recent or {}).get("blocks", [])):
             for tx in b["transactions"]:
                 if ADDRESS in (tx["sender"], tx["recipient"]):
                     sent = tx["sender"] == ADDRESS
                     kind = "Mining reward" if is_coinbase(tx) else ("Sent" if sent else "Received")
                     other = "" if is_coinbase(tx) else short(tx["recipient"] if sent else tx["sender"], 16)
-                    rows.append({"type": kind, "amount": f"{'-' if sent else '+'}{format_amount(tx['amount'])}", "counterparty": other, "block": str(b["index"]), "time": when(b["timestamp"])})
+                    rows.append({"what": kind, "amount (BAPI)": f"{'-' if sent else '+'}{format_amount(tx['amount'])}", "other address": other, "status": f"final (block {b['index']})", "time": when(b["timestamp"])})
         if rows:
             st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         else:
-            st.caption("No transactions yet.")
+            st.caption("Nothing yet.")
 
-    st.markdown("**Backup**")
+    st.markdown("**Keep this wallet**")
     st.write(
-        "This wallet exists only in the current browser session. Download the key file to keep it; "
-        "the same file works with the command-line wallet (`python -m bapicoin wallet balance --wallet wallet.json`)."
+        "This wallet only exists in this browser tab. If you close the tab, it is gone. "
+        "Download the key file to keep it and load it again later."
     )
     st.download_button(
         "Download wallet.json",
@@ -398,9 +457,9 @@ with tab_wallet:
         file_name="wallet.json",
         mime="application/json",
     )
-    with st.expander("Restore or replace wallet"):
-        uploaded = st.file_uploader("Restore from wallet.json", type="json")
-        if uploaded is not None and st.button("Restore"):
+    with st.expander("Load a saved wallet or start a new one"):
+        uploaded = st.file_uploader("Load wallet.json", type="json")
+        if uploaded is not None and st.button("Load this wallet"):
             try:
                 key = json.loads(uploaded.getvalue())["private_key"]
                 crypto.address_from_private_key(key)
@@ -408,134 +467,138 @@ with tab_wallet:
                 refresh()
                 st.rerun()
             except (ValueError, KeyError, TypeError):
-                st.error("Not a valid BapiCoin wallet file.")
-        st.caption("Creating a new wallet discards the current one. Download a backup first if it holds funds.")
-        if st.button("Create new wallet"):
+                st.error("That file is not a BapiCoin wallet.")
+        st.caption("A new wallet replaces this one. Download this one first if you want to keep its coins.")
+        if st.button("Start a new wallet"):
             st.session_state.private_key = crypto.generate_private_key()
             refresh()
             st.rerun()
     st.caption(
-        "Keys generated here are processed by the web app's server. Use them for test coins only; "
-        "for anything else, use the command-line wallet, which keeps the key on your machine."
+        "Practice only: on this website the key passes through the site's server. Real wallets keep the key on "
+        "your own device, like the command-line wallet (`python -m bapicoin wallet`)."
     )
 
 # ============================================================== EXPLORER
 
 with tab_explore:
     st.subheader("Explorer")
+    st.write("Everything in the chain is public. Here you can look inside every block and check it yourself.")
     if not ONLINE:
         need_network()
     else:
         start = max(0, info["height"] - 49)
         data, error = cached_get(f"/blocks?start={start}&limit=50")
         if error:
-            st.error(f"Could not load blocks: {error}")
+            st.error(f"Could not load the blocks: {error}")
         else:
             blocks = data["blocks"]
-            st.markdown("**Latest blocks**")
-            st.caption("Each block stores the hash of the block before it. Changing an earlier block changes its hash and breaks every link after it.")
+            st.markdown("**How the blocks are linked**")
+            st.caption(
+                "Each block stores the fingerprint of the block before it (\"previous\"). "
+                "If someone changes an old block, its fingerprint changes and the next block no longer points to it."
+            )
             chain_view = blocks[-5:]
             cols = st.columns(len(chain_view))
             for col, b in zip(cols, chain_view):
                 with col.container(border=True):
                     st.markdown(f"**Block {b['index']}**")
-                    st.caption(f"prev  `{short(b['previous_hash'], 10)}`  \nhash  `{short(b['hash'], 10)}`  \n{len(b['transactions'])} tx")
+                    st.caption(f"previous  `{short(b['previous_hash'], 10)}`  \nfingerprint  `{short(b['hash'], 10)}`")
 
+            st.markdown("**Latest blocks**")
             table = pd.DataFrame(
                 [
                     {
                         "block": b["index"],
                         "time": when(b["timestamp"]),
-                        "txs": len(b["transactions"]),
-                        "miner": "" if not b["transactions"] else ("you" if b["transactions"][0]["recipient"] == ADDRESS else short(b["transactions"][0]["recipient"], 16)),
-                        "difficulty": f"{b['difficulty']:,}",
-                        "hash": short(b["hash"], 24),
+                        "payments": len(b["transactions"]),
+                        "mined by": "" if not b["transactions"] else ("you" if b["transactions"][0]["recipient"] == ADDRESS else short(b["transactions"][0]["recipient"], 16)),
+                        "fingerprint (hash)": short(b["hash"], 24),
                     }
                     for b in reversed(blocks)
                 ]
             )
             st.dataframe(table, hide_index=True, width="stretch")
 
-            chosen = st.selectbox("Block details", [b["index"] for b in reversed(blocks)], format_func=lambda i: f"Block {i}")
+            chosen = st.selectbox("Open a block", [b["index"] for b in reversed(blocks)], format_func=lambda i: f"Block {i}")
             b = next(x for x in blocks if x["index"] == chosen)
             h1, h2 = st.columns([3, 2])
             with h1:
-                st.markdown("**Header**")
+                st.markdown("**What is in the block header**")
                 explain = {
-                    "index": "Height in the chain",
+                    "index": "Block number",
                     "timestamp": when(b["timestamp"]),
-                    "previous_hash": "Hash of the previous block",
-                    "merkle_root": "Hash committing to all transactions",
-                    "difficulty": "Expected hashes to find a valid block",
-                    "nonce": "Value found by the miner",
-                    "network": "Network identifier",
+                    "previous_hash": "Fingerprint of the previous block",
+                    "merkle_root": "One fingerprint of all the payments in this block",
+                    "difficulty": "How hard this block was to mine",
+                    "nonce": "The winning guess",
+                    "network": "Which BapiCoin network",
                 }
                 st.dataframe(
-                    pd.DataFrame([{"field": k, "value": str(b[k]), "description": v} for k, v in explain.items()]),
+                    pd.DataFrame([{"field": k, "value": str(b[k]), "meaning": v} for k, v in explain.items()]),
                     hide_index=True, width="stretch",
                 )
             with h2:
-                st.markdown("**Verification**")
+                st.markdown("**Check it yourself**")
                 if b["index"] == 0:
-                    st.caption("The genesis block is hardcoded in every node and needs no proof of work.")
-                checks = [("SHA-256 of header equals block hash", blk.hash_header(b) == b["hash"])]
+                    st.caption("Block 0 is the starting block. It is built into every node, so it needs no mining.")
+                checks = [("The fingerprint matches the block's contents", blk.hash_header(b) == b["hash"])]
                 if b["index"] > 0:
-                    checks.append((f"Hash below target ({leading_zero_bits(b['hash'])} leading zero bits)", blk.meets_difficulty(b["hash"], b["difficulty"])))
-                    checks.append(("Merkle root matches transactions", blk.merkle_root(b["transactions"]) == b["merkle_root"]))
+                    checks.append(("The guessing puzzle was really solved", blk.meets_difficulty(b["hash"], b["difficulty"])))
+                    checks.append(("The payments match the block header", blk.merkle_root(b["transactions"]) == b["merkle_root"]))
                 st.dataframe(
-                    pd.DataFrame([{"check": name, "result": "pass" if ok else "FAIL"} for name, ok in checks]),
+                    pd.DataFrame([{"check": name, "result": "OK" if ok else "FAILED"} for name, ok in checks]),
                     hide_index=True, width="stretch",
                 )
-                st.caption("Computed in this session from the block data, independently of the node.")
-            st.markdown("**Transactions**")
+                st.caption("Calculated by this page from the block's data. You don't have to trust the node.")
+            st.markdown("**Payments in this block**")
             if b["transactions"]:
                 st.dataframe(
                     pd.DataFrame(
                         [
                             {
-                                "type": "coinbase" if is_coinbase(tx) else "transfer",
-                                "from": "" if is_coinbase(tx) else short(tx["sender"], 16),
+                                "type": "mining reward" if is_coinbase(tx) else "payment",
+                                "from": "new coins" if is_coinbase(tx) else short(tx["sender"], 16),
                                 "to": short(tx["recipient"], 16),
                                 "amount (BAPI)": format_amount(tx["amount"]),
-                                "fee (BAPI)": format_amount(tx["fee"]),
-                                "id": short(tx_id(tx), 16),
+                                "tip (BAPI)": format_amount(tx["fee"]),
                             }
                             for tx in b["transactions"]
                         ]
                     ),
                     hide_index=True, width="stretch",
                 )
+                st.caption("The first entry of every block is the miner's reward: the only way new coins are created.")
             else:
-                st.caption("The genesis block contains no transactions.")
-            with st.expander("Raw JSON"):
+                st.caption("The starting block has no payments.")
+            with st.expander("Show the raw data"):
                 st.json(b)
 
-        st.markdown("**Mempool**")
+        st.markdown("**Payments waiting for a block**")
         pending, _ = cached_get("/mempool")
         if pending and pending["transactions"]:
             st.dataframe(
                 pd.DataFrame(
                     [
-                        {"from": short(tx["sender"], 16), "to": short(tx["recipient"], 16), "amount (BAPI)": format_amount(tx["amount"]), "fee (BAPI)": format_amount(tx["fee"])}
+                        {"from": short(tx["sender"], 16), "to": short(tx["recipient"], 16), "amount (BAPI)": format_amount(tx["amount"]), "tip (BAPI)": format_amount(tx["fee"])}
                         for tx in pending["transactions"]
                     ]
                 ),
                 hide_index=True, width="stretch",
             )
         else:
-            st.caption("No pending transactions.")
+            st.caption("None at the moment.")
 
-        st.markdown("**Address lookup**")
+        st.markdown("**Look up any address**")
         lookup = st.text_input("Address", placeholder="bapi...", label_visibility="collapsed")
         if lookup.strip():
             found, error = api("GET", f"/balance/{lookup.strip()}")
-            st.write(f"{found['balance_bapi']} BAPI, {found['nonce']} transaction(s) sent" if found else f":red[{error}]")
+            st.write(f"Balance: {found['balance_bapi']} BAPI. Payments sent: {found['nonce']}." if found else f":red[{error}]")
 
 # ================================================================= LEARN
 
 @st.cache_resource(show_spinner=False)
 def demo_chain():
-    """A small local blockchain, independent of the network, used in the integrity example."""
+    """A small local blockchain, independent of the network, used in the 'Changing the past' example."""
     params = Params(network_id="learn-demo", initial_difficulty=2**12, min_difficulty=2**12)
     chain = Blockchain(params)
     alice, bob = crypto.generate_private_key(), crypto.generate_private_key()
@@ -548,35 +611,38 @@ def demo_chain():
 
 
 with tab_learn:
-    st.subheader("How it works")
+    st.subheader("Learn")
+    st.write("Short experiments that show the ideas behind every blockchain. Pick one.")
     lesson = st.segmented_control(
         "Topic",
-        ["Hashing", "Proof of work", "Chain integrity", "Signatures", "Consensus"],
-        default="Hashing",
+        ["Fingerprints", "The mining puzzle", "Changing the past", "Signatures", "Who decides?", "Word list"],
+        default="Fingerprints",
         label_visibility="collapsed",
-    ) or "Hashing"
+    ) or "Fingerprints"
 
-    if lesson == "Hashing":
-        st.markdown("**Hash functions**")
+    if lesson == "Fingerprints":
+        st.markdown("**Hashes: a fingerprint for any data**")
         st.write(
-            "SHA-256 maps any input to a 256-bit output, written as 64 hexadecimal characters. The output "
-            "is deterministic, a one-character change in the input produces an unrelated output, and the input "
-            "cannot be recovered from the output. Blockchains use hashes as compact fingerprints of data."
+            "A hash function turns any text or file into a fixed-length code, its fingerprint. BapiCoin uses "
+            "SHA-256, the same one as Bitcoin. Three things make it useful: the same input always gives the same "
+            "fingerprint, a tiny change gives a completely different one, and you cannot work backwards from "
+            "the fingerprint to the input."
         )
-        text = st.text_input("Input", value="BapiCoin")
+        text = st.text_input("Type something", value="BapiCoin")
         st.code(crypto.sha256_hex(text.encode()), language=None)
+        st.caption("Try changing one letter, or adding a space at the end, and compare.")
 
-    elif lesson == "Proof of work":
-        st.markdown("**Proof of work**")
+    elif lesson == "The mining puzzle":
+        st.markdown("**Proof of work: hard to solve, easy to check**")
         st.write(
-            "A miner must find a nonce such that the hash of the data and the nonce meets a target, here "
-            "expressed as a number of leading zeros. The only known method is trial and error. Each additional "
-            "hexadecimal zero multiplies the expected work by 16, while verifying a solution takes one hash."
+            "To mine, you must find a number that, added to the data, gives a fingerprint starting with a "
+            "certain number of zeros. Because fingerprints are unpredictable, the only way is to try number after "
+            "number. Every extra zero makes it about 16 times harder. Checking someone's answer takes just one try."
         )
         data = st.text_input("Data", value="Alice pays Bob 2 BAPI")
-        zeros = st.slider("Leading zeros required", 1, 5, 3)
-        st.caption(f"Expected attempts: {16 ** zeros:,}")
-        if st.button("Search for a nonce"):
+        zeros = st.slider("How many zeros at the start?", 1, 5, 3)
+        st.caption(f"Expected number of tries: about {16 ** zeros:,}")
+        if st.button("Start guessing"):
             box, started, nonce = st.empty(), time.monotonic(), 0
             prefix = "0" * zeros
             while True:
@@ -585,21 +651,22 @@ with tab_learn:
                     break
                 nonce += 1
                 if nonce % 20_000 == 0:
-                    box.markdown(f"Attempt {nonce:,}: `{digest}`")
+                    box.markdown(f"Try {nonce:,}: `{digest}`")
             box.markdown(
-                f"Nonce **{nonce}** found after {nonce + 1:,} attempts in {time.monotonic() - started:.2f} s  \n"
-                f"SHA-256(`{data}{nonce}`) = `{digest}`"
+                f"Found: the number **{nonce}**, after {nonce + 1:,} tries in {time.monotonic() - started:.2f} seconds.  \n"
+                f"Fingerprint of `{data}{nonce}`: `{digest}`"
             )
+            st.caption("Anyone can now check this with one calculation, but finding it took all those tries.")
 
-    elif lesson == "Chain integrity":
-        st.markdown("**Why recorded history cannot be changed**")
+    elif lesson == "Changing the past":
+        st.markdown("**Why nobody can secretly change old payments**")
         st.write(
-            "Below is a small chain built locally for this example. Block 2 records a payment of 2 BAPI "
-            "from Alice to Bob. Change the amount to see which validation rules fail."
+            "Below is a small practice chain made just for this example. In block 2, Alice paid Bob 2 BAPI. "
+            "Change that amount and see which checks fail."
         )
         chain = demo_chain()
         fake_amount = st.number_input("Amount in block 2 (BAPI)", min_value=0.0, value=2.0, step=1.0)
-        cover_up = st.checkbox("Also recompute block 2's merkle root and hash")
+        cover_up = st.checkbox("Try to hide the change: also update block 2's header and fingerprint")
         forged = copy.deepcopy(chain.chain)
         forged[2]["transactions"][1]["amount"] = to_units(fake_amount)
         if cover_up:
@@ -610,66 +677,92 @@ with tab_learn:
             rows.append(
                 {
                     "block": i,
-                    "merkle root": "pass" if blk.merkle_root(b["transactions"]) == b["merkle_root"] else "FAIL",
-                    "proof of work": "pass" if b["hash"] == blk.hash_header(b) and blk.meets_difficulty(b["hash"], b["difficulty"]) else "FAIL",
-                    "link to previous": "pass" if b["previous_hash"] == forged[i - 1]["hash"] else "FAIL",
-                    "hash": short(b["hash"], 20),
+                    "payments match header": "OK" if blk.merkle_root(b["transactions"]) == b["merkle_root"] else "FAILED",
+                    "puzzle solved": "OK" if b["hash"] == blk.hash_header(b) and blk.meets_difficulty(b["hash"], b["difficulty"]) else "FAILED",
+                    "points to previous block": "OK" if b["previous_hash"] == forged[i - 1]["hash"] else "FAILED",
                 }
             )
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         try:
             chain.validate_chain(forged)
-            st.success("Chain is valid.")
-        except ValidationError as error:
-            st.error(f"Chain rejected: {error}")
+            st.success("The chain is valid: nothing was changed.")
+        except ValidationError:
+            st.error("Every computer in the network would reject this chain.")
             if cover_up:
                 st.write(
-                    "Recomputing the merkle root changes block 2's header, so its hash no longer satisfies the "
-                    "proof of work, and block 3 now references a hash that no longer exists. To succeed, an "
-                    "attacker would have to redo the proof of work for block 2 and every block after it, faster "
-                    "than the rest of the network extends the chain."
+                    "Updating the header gave block 2 a new fingerprint. That new fingerprint does not solve the "
+                    "mining puzzle, and block 3 still points to the old one. To get away with it, the cheater would "
+                    "have to mine block 2 again, and every block after it, faster than everyone else adds new blocks. "
+                    "That is what makes a blockchain so hard to change."
                 )
             else:
                 st.write(
-                    "The transactions no longer match the merkle root stored in the header. Select the option "
-                    "above to see what happens when the header is updated as well."
+                    "The payments no longer match the summary stored in the block's header. "
+                    "Tick the box above to see what happens if the cheater also updates the header."
                 )
 
     elif lesson == "Signatures":
-        st.markdown("**Digital signatures**")
+        st.markdown("**Digital signatures: proving a payment is really yours**")
         st.write(
-            "A private key produces a signature over a message. Anyone with the matching public key can "
-            "verify the signature, but producing a valid signature requires the private key. Nodes use this "
-            "to confirm that a transaction was authorised by the owner of the sending address."
+            "Your private key can sign a message. Anyone with your public key can check the signature, but only "
+            "your private key can create it. If even one character of the message changes, the signature no "
+            "longer fits. That is how the network knows a payment was really made by the owner of the coins."
         )
         if "demo_key" not in st.session_state:
             st.session_state.demo_key = crypto.generate_private_key()
-        message = st.text_input("Signed message", value="Pay Bob 2 BAPI")
+        message = st.text_input("Message to sign", value="Pay Bob 2 BAPI")
         signature = crypto.sign(st.session_state.demo_key, message.encode())
-        st.caption("Signature (Ed25519)")
+        st.caption("Signature")
         st.code(signature, language=None, wrap_lines=True)
-        check = st.text_input("Message presented for verification", value=message)
+        check = st.text_input("Now change the message, as a cheater would", value=message)
         ok = crypto.verify(crypto.public_key_from_private(st.session_state.demo_key), check.encode(), signature)
-        (st.success if ok else st.error)("Signature valid" if ok else "Signature invalid for this message")
+        (st.success if ok else st.error)(
+            "The signature fits this message." if ok else "The signature does not fit this message, so it is rejected."
+        )
 
-    else:
-        st.markdown("**Consensus**")
+    elif lesson == "Who decides?":
+        st.markdown("**Consensus: agreeing without a boss**")
         st.markdown(
             """
-There is no central authority. Each node keeps its own copy of the chain and applies the same rules:
+No bank or company runs a blockchain. Many computers (called nodes) each keep a full copy, and all follow the
+same rules:
 
-- **Independent validation.** Every block and transaction is checked locally; invalid data is discarded
-  regardless of its source.
-- **Propagation.** Nodes forward new transactions and blocks to their peers.
-- **Fork choice.** When two valid branches exist, a node follows the one with the greatest cumulative
-  proof of work. Transactions from the abandoned branch return to the mempool.
+- **Check everything.** Each node checks every block and payment itself and ignores anything that breaks the rules.
+- **Pass it on.** New payments and blocks are passed from node to node until everyone has them.
+- **The most work wins.** Sometimes two miners find a block at the same moment and the chain splits in two.
+  Every node then follows the branch with the most mining work behind it. Payments from the losing branch go
+  back to the waiting list, so nothing is lost.
 
-Rewriting history therefore requires more hashing power than the rest of the network combined (a 51%
-attack). On a small network this is cheap, which is why BapiCoin is limited to education and testing.
+To cheat, you would need more computing power than all honest miners together, which is called a *51% attack*.
+On a small network like this one that is easy, which is why BapiCoin is only for learning.
 """
         )
         if ONLINE:
             st.caption(
-                f"Current network: {info['height'] + 1} blocks, cumulative work {info['total_work']:,}, "
-                f"{len(info['peers'])} peer(s)."
+                f"This network right now: {info['height'] + 1} blocks, connected to {len(info['peers'])} other node(s)."
             )
+
+    else:
+        st.markdown("**Word list**")
+        terms = {
+            "Block": "A group of payments added to the chain at the same time.",
+            "Blockchain": "The list of all blocks, each one linked to the one before it.",
+            "Hash (fingerprint)": "A short code calculated from data. Any change to the data changes it completely.",
+            "Mining": "Guessing numbers until a block's hash is small enough, to add that block to the chain.",
+            "Nonce": "The number the miner changes with every guess.",
+            "Difficulty": "How many guesses it takes on average to mine a block. It adjusts automatically.",
+            "Mining reward": "The new coins a miner receives for adding a block. Currently 3 BAPI.",
+            "Fee (tip)": "Extra coins you give the miner to include your payment.",
+            "Mempool": "The waiting list of payments that are not yet in a block.",
+            "Private key": "Your secret number. It controls your coins. Never share it.",
+            "Public key": "Calculated from the private key. Used by others to check your signatures.",
+            "Address": "A short code made from your public key. Share it to receive coins.",
+            "Signature": "Proof, made with your private key, that you approved a payment.",
+            "Node": "A computer that keeps a copy of the chain and checks the rules.",
+            "Merkle root": "One hash that sums up all the payments in a block.",
+            "Consensus": "How all nodes agree on one version of the chain.",
+        }
+        st.dataframe(
+            pd.DataFrame([{"term": k, "meaning": v} for k, v in terms.items()]),
+            hide_index=True, width="stretch",
+        )

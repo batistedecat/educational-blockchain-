@@ -46,20 +46,20 @@ Instead of pretending to know what it is, I decided to build a simple blockchain
 
 👉 **https://bapicoin.streamlit.app**
 
-The web app has five sections:
+The web app is written for people with no technical background. Every
+section explains in plain words what is happening, and a word list explains
+the terms. It has five sections:
 
-* **Mine**: mine 1 to 10 blocks with one click and follow the hashes, hash
-  rate and resulting block hash as they happen. A test wallet is created
-  automatically for each session.
-* **Send**: sign and send a payment, and inspect the signed transaction.
-* **Wallet**: how private key, public key and address relate, recent
-  activity, and a `wallet.json` backup that also works with the command-line wallet.
-* **Explorer**: latest blocks, every header field described, an independent
-  verification of each block's hash, proof of work and merkle root, the
-  mempool and address lookup.
-* **Learn**: interactive explanations of hashing, proof of work, chain
-  integrity (edit a past transaction and see which rules fail), digital
-  signatures and consensus.
+* **Mine**: mine 1 to 10 blocks with one click and watch the guesses as they
+  happen. A practice wallet is created automatically for each visitor.
+* **Send**: pay another address, see what signing a payment means, and make
+  it final with one click.
+* **Wallet**: how the private key, public key and address relate, your
+  history, and a `wallet.json` backup that also works with the command-line wallet.
+* **Explorer**: the latest blocks, what every field means, and checks you can
+  see for yourself (fingerprint, mining puzzle, payments).
+* **Learn**: short experiments on fingerprints (hashes), the mining puzzle,
+  changing the past, signatures and consensus, plus a word list.
 
 The app's colours and toolbar are set in `.streamlit/config.toml`.
 
