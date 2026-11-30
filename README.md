@@ -3,20 +3,22 @@
 https://github.com/user-attachments/assets/91f1df07-8a1c-485b-aff2-e52ab262e401
 
 
-# BapiCoin — A Minimal Educational Blockchain in Python
+# BapiCoin: A Minimal Educational Blockchain in Python
 
-BapiCoin is a deliberately simple blockchain implementation written in Python using Flask.  
-I build it for educational purposes; not for security, performance or real-world deployment.
+BapiCoin is a deliberately small blockchain written in Python with Flask.
+I built it to learn how blockchains really work, so the code stays short and
+readable. It is a **test network: BapiCoins have no monetary value**.
 
-This project exists to make blockchains understandable by stripping them down to their essential moving parts:
-hashes, blocks, Proof of Work, transactions and consensus.
+It is small, but it is a real blockchain: blocks are protected by Proof of Work,
+coins can only be spent with the owner's private key, nodes find each other and
+agree on one chain, and the chain survives restarts.
 
 ---
 
 ## Why?
 A few years ago, blockchain and cryptocurrencies came up a lot. You heard about it everywhere, even during late evenings in the pub with friends. It was always described as something disruptive and important. That hype has mostly passed now.
-I still wanted to know what people were actually talking about back then. What is a blockchain really? 
-How does it work? 
+I still wanted to know what people were actually talking about back then. What is a blockchain really?
+How does it work?
 
 Is it money? No it isn't! It does not meet the macro-economic definition of money!
 
@@ -26,235 +28,268 @@ Instead of pretending to know what it is, I decided to build a simple blockchain
 
 ## What This Project Demonstrates
 
-- Genesis block creation
-- ***SHA-256 cryptographic hashing***
-- ***Proof of Work (PoW)***
-- Transaction pooling
-- Mining rewards
-- ***REST-based blockchain interaction***
-- Peer node registration
-- Chain validation
-- Consensus via the longest valid chain
+- A fixed **genesis block** shared by every node
+- **SHA-256** hashing and **Proof of Work** on the block header, with automatic **difficulty adjustment**
+- **Wallets**: Ed25519 private/public keys and addresses
+- **Digital signatures**: only the owner of an address can spend from it
+- **Transaction validation**: balances, fees and nonces (replay protection)
+- **Mining rewards** that halve over time, with a capped supply
+- A **mempool** of pending transactions
+- **Peer-to-peer gossip** of transactions and blocks, and peer discovery
+- **Consensus**: the valid chain with the most cumulative work wins
+- **Persistence** to disk
+- A test suite with 61 tests
 
 ---
 
 ## Live Frontend
 
-You can interact with the blockchain via the live Streamlit application.
-
 👉 **https://bapicoin.streamlit.app**
 
-There you can:
-- inspect the current blockchain
-- add new transactions
-- mine new blocks and receive a mining reward
+There you can create a throwaway test wallet, mine blocks, send test coins and
+explore the chain.
 
 ---
 
-## Local Installation
+## Quick Start
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/batistedecat/Bapicoin-blockchain-.git
-   cd Bapicoin-blockchain-
+Requires Python 3.10 or newer.
 
-2. Install dependencies:
-      ```bash
-       pip install requirements.txt
-      ```
-   
-3. start a blockchain node locally:
-    ```bash
-    python3 bapicoin.py
-   ```
-   You should see output similar to:
-   ```text
-   Running on http://127.0.0.1:5001/ (Press CTRL+C to quit)
-   ```
+```bash
+git clone https://github.com/batistedecat/Bapicoin-blockchain-.git
+cd Bapicoin-blockchain-
+python3 -m venv env_bapicoin && source env_bapicoin/bin/activate
+pip install -r requirements.txt        # or requirements-node.txt for just the node
+```
 
-    Each node generates a unique identifier (UUID) that is used to receive mining rewards.
+Start a node:
 
+```bash
+python -m bapicoin node --port 5001
+```
+
+In a second terminal, create a wallet, mine and check your balance:
+
+```bash
+python -m bapicoin wallet new          # saves your private key in wallet.json
+python -m bapicoin mine --blocks 3     # your computer does the Proof of Work
+python -m bapicoin wallet balance
+```
+
+Send coins to someone:
+
+```bash
+python -m bapicoin wallet send --to bapi1234...abcd --amount 1.5
+python -m bapicoin mine                # confirm it in the next block
+```
+
+`wallet.json` is your money: keep it secret and keep a backup. It never leaves
+your computer; the wallet signs transactions locally and only sends the signed
+transaction to the node.
+
+Run the tests with `pip install pytest && python -m pytest`.
+
+---
+
+## Run a Small Network on Your Computer
+
+Open three terminals:
+
+```bash
+python -m bapicoin node --port 5001
+python -m bapicoin node --port 5002 --peer http://127.0.0.1:5001
+python -m bapicoin node --port 5003 --peer http://127.0.0.1:5001
+```
+
+Nodes 2 and 3 introduce themselves to node 1 and learn about each other. Now
+mine on one node and send a transaction through another:
+
+```bash
+python -m bapicoin mine --node http://127.0.0.1:5002 --blocks 2
+python -m bapicoin wallet send --node http://127.0.0.1:5003 --to <address> --amount 1
+curl http://127.0.0.1:5001/     # every node reports the same height and tip
+```
+
+Each node stores its chain in `data/node-<port>/node.json`. Stop a node, mine
+a few blocks elsewhere, start it again: it catches up by itself.
+
+To connect nodes on different computers, start them with
+`--host 0.0.0.0 --public-url http://<your-ip>:5001`.
+
+---
 
 ## About the Blockchain Data Structure
 
-Each block is a plain Python dictionary serialized to JSON.
+Each block is a JSON object. Amounts are whole numbers of the smallest unit:
+**1 BAPI = 100,000,000 units** (like Bitcoin's satoshis), because floating
+point numbers round differently and would break hashes.
 
-A typical block looks like this:
-
-```python
-block = {
-    'index': 1,
-    'timestamp': 123456789.9876543,
-    'transactions': [
-        {
-            'sender': "some hexadecimal string...",
-            'recipient': "another hexadecimal string",
-            'amount': 100000000
-        }
-    ],
-    'proof': 324984774000,
-    'previous_hash': "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+```json
+{
+  "index": 2,
+  "timestamp": 1796055000,
+  "previous_hash": "00000e6ae00dde32...",
+  "merkle_root": "7b1c...",
+  "difficulty": 1048576,
+  "nonce": 745579,
+  "network": "bapicoin-testnet-1",
+  "hash": "00000bd324c278b9...",
+  "transactions": [
+    {"sender": "COINBASE", "recipient": "bapi63d3...", "amount": 300010000,
+     "fee": 0, "nonce": 2, "network": "bapicoin-testnet-1",
+     "sender_public_key": "", "signature": ""},
+    {"sender": "bapi63d3...", "recipient": "bapiad30...", "amount": 250000000,
+     "fee": 10000, "nonce": 0, "network": "bapicoin-testnet-1",
+     "sender_public_key": "9f2c...", "signature": "51ab..."}
+  ]
 }
 ```
 
-### Block Fields Explained
+### Block fields
 
-* **index** : position of the block in the chain
-* **timestamp** : time the block was created
-* **transactions** : list of transactions stored in the block
-* **proof** : Proof of Work result
-* **previous_hash** : cryptographic hash of the previous block
+* **index**: position in the chain (the genesis block is 0)
+* **timestamp**: when the block was mined (Unix seconds)
+* **previous_hash**: hash of the previous block; this links the chain
+* **merkle_root**: one hash that summarises all transactions in the block
+* **difficulty**: how hard the Proof of Work was
+* **nonce**: the number the miner searched for
+* **hash**: SHA-256 of the header (every field above), which must be below the target
 
-The `previous_hash` field is what links blocks together and makes tampering detectable.
+### Transaction fields
+
+* **sender / recipient**: addresses (`bapi` + 40 hex characters)
+* **amount / fee**: in units; the fee goes to the miner
+* **nonce**: how many transactions the sender sent before (stops replays)
+* **sender_public_key / signature**: prove the owner of the address signed it
+* The first transaction of every block is the **coinbase**: the miner's reward
+  (block reward + all fees). It is the only way new coins are created.
 
 ---
 
-## Interacting with the Blockchain from the Terminal
+## How It Works
 
-All interaction with the blockchain happens through HTTP requests.
-You can use tools like `curl` or Postman. The examples below use `curl` because i do not know how to use Postman yet.
+### Proof of Work
+The miner changes the `nonce` until
+
+```
+SHA256(block header) < 2**256 / difficulty
+```
+
+Because the header contains `previous_hash` and the `merkle_root` of all
+transactions, changing anything in an old block changes its hash, breaks its
+Proof of Work and breaks the link to every later block. An attacker would have
+to redo the work for all of those blocks faster than the rest of the network.
+
+Every 10 blocks the difficulty is adjusted so that a block is found about every
+30 seconds. All network rules live in [`bapicoin/params.py`](bapicoin/params.py).
+
+### Validation
+A node checks every block it receives: correct index and previous hash, sane
+timestamp, correct difficulty, valid Proof of Work, correct merkle root, exactly
+one coinbase paying the right reward, and for every transaction a valid
+signature, the right nonce and enough balance. Invalid blocks and transactions
+are rejected with an error message explaining why.
+
+### Consensus
+When nodes disagree, each one follows the **valid chain with the most
+cumulative work** (the sum of all difficulties), not simply the longest chain.
+Transactions from abandoned blocks go back into the mempool.
+
+### Rewards and supply
+The block reward is 3 BAPI and halves every 100,000 blocks, so there will never
+be more than about 600,000 BAPI.
 
 ---
 
-## Creating a Transaction
+## Code Layout
 
-Transactions are sent to the node and placed into a transaction pool.
+| File | What it does |
+|---|---|
+| `bapicoin/params.py` | Network rules: genesis, difficulty, rewards, limits |
+| `bapicoin/crypto.py` | Hashing, keys, addresses, signatures |
+| `bapicoin/transaction.py` | Creating, signing and checking transactions |
+| `bapicoin/block.py` | Block header, merkle root, Proof of Work, genesis |
+| `bapicoin/chain.py` | Validation, balances, mempool, consensus |
+| `bapicoin/storage.py` | Saving the chain to disk |
+| `bapicoin/p2p.py` | Peers, gossip |
+| `bapicoin/node.py` | HTTP API (Flask) |
+| `bapicoin/cli.py` | `python -m bapicoin node / wallet / mine` |
+| `streamlit_interface.py` | Web frontend |
+| `tests/` | pytest suite |
+
+---
+
+## HTTP API
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/` | Node info: network, height, tip, difficulty, peers |
+| GET | `/chain` | The full chain |
+| GET | `/blocks?start=N&limit=M` | A range of blocks |
+| GET | `/blocks/<index>` | One block |
+| POST | `/blocks` | Submit a mined block `{"block": {...}}` |
+| POST | `/transactions/new` | Submit a **signed** transaction |
+| GET | `/transactions/<id>` | Look up a transaction (pending or confirmed) |
+| GET | `/mempool` | Pending transactions |
+| GET | `/balance/<address>` | Balance and next nonce of an address |
+| GET | `/mining/template?address=bapi...` | Block to mine (used by `bapicoin mine`) |
+| POST | `/mine` | Let the node mine one block: `{"miner_address": "bapi..."}` |
+| GET | `/nodes` | Known peers |
+| POST | `/nodes/register` | Add peers: `{"nodes": ["http://host:port"]}` |
+| GET | `/nodes/resolve` | Sync with peers now |
+
+Example with curl:
 
 ```bash
-curl -X POST -H "Content-Type: application/json" -d '{
-  "sender": "d4ee26eee15148ee92c6cd394edd974e",
-  "recipient": "your0friends0adress",
-  "amount": 67
-}' http://localhost:5001/transactions/new
-```
-
-If successful, the node responds with a message indicating which block the transaction will be added to.
-
-Note:
-Transactions are **not added to the blockchain immediately**.
-They are committed only when a block is mined.
-
----
-
-## Mining a Block
-
-Mining performs three actions:
-
-1. Runs the Proof of Work algorithm
-2. Rewards the miner with newly created coins
-3. Writes pending transactions into a new block
-
-To mine a block:
-
-```bash
-curl http://localhost:5001/mine
-```
-
-The response includes the newly forged block, its proof, and its transactions.
-
----
-
-## Viewing the Full Blockchain
-
-To inspect the entire blockchain:
-
-```bash
-curl http://localhost:5001/chain
-```
-
-This returns:
-
-* The full chain
-* The total number of blocks
-
-This endpoint is useful for verifying block order, hashes, and Proof of Work.
-
----
-
-## Node Registration
-
-Multiple nodes can form a small network by registering with each other.
-
-```bash
-curl -X POST -H "Content-Type: application/json" -d '{
-  "nodes": [
-    "http://127.0.0.1:5002",
-    "http://127.0.0.1:5003"
-  ]
-}' http://localhost:5001/nodes/register
+curl http://localhost:5001/balance/bapi63d39f3ec946db546dd22ea5645a5ca502718fcb
+curl -X POST -H "Content-Type: application/json" \
+     -d '{"miner_address": "bapi63d39f3ec946db546dd22ea5645a5ca502718fcb"}' \
+     http://localhost:5001/mine
 ```
 
 ---
 
-## Consensus and Conflict Resolution
+## Deploying a Public Node (e.g. Render)
 
-Consensus is achieved using a simple rule:
+* Build command: `pip install -r requirements-node.txt`
+* Start command: `gunicorn bapicoin:app` (settings come from `gunicorn.conf.py`;
+  keep **one worker**, otherwise each worker has its own separate chain)
+* Environment variables:
+  * `BAPICOIN_PUBLIC_URL`: the node's public URL, e.g. `https://bapicoin-blockchain.onrender.com`
+  * `BAPICOIN_PEERS`: comma-separated peer URLs (optional)
+  * `BAPICOIN_DATA_DIR`: where to store the chain (use a persistent disk if you have one)
+  * `BAPICOIN_MINE_TOKEN`: if set, `POST /mine` needs the header `X-Mine-Token`
+* Public nodes refuse private/local peer addresses by default
+  (`BAPICOIN_ALLOW_PRIVATE_PEERS=1` turns that off).
 
-> The longest valid chain is considered authoritative.
-
-To trigger conflict resolution:
-
-```bash
-curl http://localhost:5001/nodes/resolve
-```
-
-If a longer valid chain is found among registered nodes, the local chain is replaced.
-
----
-
-## Proof of Work Explained
-
-The Proof of Work algorithm searches for a number such that:
-
-```
-SHA256(last_proof + proof) starts with "00000"
-```
-
-This makes block creation computationally expensive while keeping verification fast.
-
-The creation of new "Bapicoin" in the network and mining difficulty can be respectively reduced and increased by simply adding an extra `0`in the `valid_proof` function.
-
-The difficulty is intentionally low to keep the system understandable and mining time short ;)
+The Streamlit frontend reads the node URL from `BAPICOIN_NODE_URL` or
+`node_url` in `.streamlit/secrets.toml`.
 
 ---
 
 ## Known Limitations
 
-This project is **not secure** and **not production-ready**.
+BapiCoin is for learning. It is much safer than a toy, but it is **not** a
+production cryptocurrency and must never hold anything of value:
 
-It intentionally omits:
-
-* Digital signatures
-* Public/private key cryptography
-* Transaction validation
-* Persistent storage
-* Network security
-* Advanced fork resolution
-
-These omissions keep the code small and readable.
-
----
-
-## Educational Purpose
-
-This project is meant to:
-
-* Demystify blockchain internals
-* Show how Proof of Work actually functions
-* Learn REST-based blockchain interaction
-* Provide a foundation for further experimentation
-
-If you can explain Bapicoin without looking at the code, you understand the fundamentals.
+* Pure Python mining is millions of times slower than real miners, so a single
+  fast computer can out-mine everyone (a "51% attack" is easy on a small network).
+* The networking is plain HTTP without authentication or encryption between nodes,
+  and nodes are only lightly protected against denial-of-service.
+* The whole chain is stored in one JSON file, which will get slow as it grows.
+* The code has not been audited by security professionals.
 
 ---
 
 ## Possible Extensions
 
-* Add cryptographic signatures
-* Implement wallets
-* Persist the blockchain to disk
-* Increase Proof of Work difficulty dynamically
-* Replace Flask with asynchronous networking
-* Add transaction validation rules
+* Headers-first sync and a proper database (SQLite) for long chains
+* A UTXO model like Bitcoin instead of accounts
+* Encrypted wallet files with a password
+* WebSocket or asyncio networking instead of HTTP polling
+* A block explorer with transaction search
+* Light clients that verify transactions with merkle proofs
 
 Each extension corresponds to a real-world blockchain concept.
+
+If you can explain BapiCoin without looking at the code, you understand the fundamentals.
