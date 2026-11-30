@@ -46,8 +46,22 @@ Instead of pretending to know what it is, I decided to build a simple blockchain
 
 👉 **https://bapicoin.streamlit.app**
 
-There you can create a throwaway test wallet, mine blocks, send test coins and
-explore the chain.
+The web app has five sections:
+
+* **Mine**: mine 1 to 10 blocks with one click and follow the hashes, hash
+  rate and resulting block hash as they happen. A test wallet is created
+  automatically for each session.
+* **Send**: sign and send a payment, and inspect the signed transaction.
+* **Wallet**: how private key, public key and address relate, recent
+  activity, and a `wallet.json` backup that also works with the command-line wallet.
+* **Explorer**: latest blocks, every header field described, an independent
+  verification of each block's hash, proof of work and merkle root, the
+  mempool and address lookup.
+* **Learn**: interactive explanations of hashing, proof of work, chain
+  integrity (edit a past transaction and see which rules fail), digital
+  signatures and consensus.
+
+The app's colours and toolbar are set in `.streamlit/config.toml`.
 
 ---
 
@@ -259,6 +273,9 @@ curl -X POST -H "Content-Type: application/json" \
   * `BAPICOIN_PEERS`: comma-separated peer URLs (optional)
   * `BAPICOIN_DATA_DIR`: where to store the chain (use a persistent disk if you have one)
   * `BAPICOIN_MINE_TOKEN`: if set, `POST /mine` needs the header `X-Mine-Token`
+  * `BAPICOIN_REQUESTS_PER_MINUTE`: POST requests allowed per client per minute
+    (default 60). All Streamlit Cloud users share one IP address, so raise this
+    (e.g. to 600) if many people use the web app at the same time.
 * Public nodes refuse private/local peer addresses by default
   (`BAPICOIN_ALLOW_PRIVATE_PEERS=1` turns that off).
 
