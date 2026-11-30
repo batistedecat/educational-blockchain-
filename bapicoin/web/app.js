@@ -43,7 +43,9 @@ function updateChrome() {
   const chip = document.getElementById("chip-balance");
   const label = mining.running ? "Mining…" : state.balance ? bapi(state.balance.balance) : state.online === false ? "Offline" : "…";
   chip.textContent = myName() ? `${myName()} · ${label}` : label;
-  document.getElementById("footer-node").textContent = state.info ? `Network ${state.info.network} · node ${state.info.version}` : "";
+  document.getElementById("footer-node").textContent = state.info
+    ? `Connected · ${state.info.network} · node ${state.info.version}`
+    : state.online === false ? "Cannot reach the network" : "Connecting";
   updateNextStep();
 }
 
@@ -61,21 +63,21 @@ function updateNextStep() {
   } else if (mining.running) {
     html = "";
   } else if (state.info && !myName() && name !== "wallet") {
-    html = `<span><strong>First step:</strong> choose a name, so people can pay you by name instead of a long address.</span>
+    html = `<span><strong>First step:</strong> choose a name so people can pay you by name.</span>
       <form class="namebox" data-action="name">
         <input class="input" name="name" placeholder="e.g. ella" autocomplete="off" spellcheck="false" maxlength="20" aria-label="Your name">
         <button class="btn btn-sm btn-primary">Save name</button>
         <span class="form-error small" data-name-error></span>
       </form>`;
   } else if (state.balance && state.balance.balance === 0 && pendingCount() === 0) {
-    html = name === "mine" ? "" : `<span><strong>Next step:</strong> mine your first block to receive 3 BAPI. It takes a few seconds.</span>
+    html = name === "mine" ? "" : `<span><strong>Next step:</strong> mine your first block to receive 3 BAPI.</span>
       <a class="btn btn-sm" href="#mine">Go to Mine</a>`;
   } else if (pendingCount() > 0) {
-    html = `<span><strong>Next step:</strong> your payment is waiting. It becomes final when the next block is mined.</span>
+    html = name === "mine" ? "" : `<span><strong>Next step:</strong> your payment is waiting. It becomes final when the next block is mined.</span>
       <a class="btn btn-sm" href="#mine?start=1">Mine a block now</a>`;
   } else if (state.balance && name === "mine" && mining.results.length) {
     html = `<span><strong>Next step:</strong> send some BAPI to someone, or look inside the chain.</span>
-      <span class="row"><a class="btn btn-sm" href="#send">Send</a><a class="btn btn-sm" href="#explorer">Explorer</a></span>`;
+      <a class="btn btn-sm" href="#send">Send</a><a class="btn btn-sm" href="#explorer">Explorer</a>`;
   }
   const input = box.querySelector("input[name=name]");
   const focused = input && document.activeElement === input;
@@ -127,6 +129,7 @@ const tip = document.getElementById("tip");
 let tipFor = null;
 
 function showTip(el) {
+  if (el.classList.contains("repeat")) return;
   const entry = GLOSSARY[el.dataset.term];
   if (!entry) return;
   tipFor = el;
@@ -160,6 +163,23 @@ document.addEventListener("click", (e) => {
   if (el) (tipFor === el ? hideTip() : showTip(el));
 });
 window.addEventListener("scroll", () => tipFor && hideTip(), { passive: true });
+
+// A word with an explanation is underlined only the first time it appears on
+// a page; later copies read as plain text.
+function markRepeatedTerms() {
+  const seen = new Set();
+  for (const el of main.querySelectorAll(".term")) {
+    const key = el.dataset.term;
+    el.classList.toggle("repeat", seen.has(key));
+    if (el.classList.contains("repeat")) el.removeAttribute("tabindex");
+    else el.setAttribute("tabindex", "0");
+    seen.add(key);
+  }
+}
+let termFrame = 0;
+new MutationObserver(() => {
+  if (!termFrame) termFrame = requestAnimationFrame(() => ((termFrame = 0), markRepeatedTerms()));
+}).observe(main, { childList: true, subtree: true });
 
 // Hovering a fingerprint highlights it everywhere it appears (for example as
 // one block's fingerprint and as the next block's "previous").

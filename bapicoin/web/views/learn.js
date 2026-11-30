@@ -22,7 +22,7 @@ export function render(el, { query }) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Learn</h1>
-      <p>Short experiments that show the ideas behind every blockchain. Everything here runs in your browser.</p>
+      <p>Short experiments that show how a blockchain works.</p>
     </div>
     <div class="learn">
       <nav class="learn-nav" aria-label="Topics">
@@ -75,17 +75,17 @@ function basics(el) {
             <text x="${x + 16}" y="62">Payments</text>
             <text class="m" x="${x + 16}" y="82">${["Reward to Alice", "Alice pays Bob 2", "Bob pays Carol 1"][i]}</text>
             <text x="${x + 16}" y="106">Previous: ${i ? codes[i - 1] : "none"}</text>
-            <text class="m" x="${x + 16}" y="126">Seal: ${codes[i]}</text>
+            <text class="m" x="${x + 16}" y="126">Fingerprint: ${codes[i]}</text>
             ${i ? `<path class="l win" d="M${x - 40} 74h34M${x - 12} 69l6 5-6 5"></path>` : ""}`;
         })
         .join("")}
     </svg>
     <div class="prose">
       <ul>
-        <li><b>Pages are ${term("block", "blocks")}.</b> New payments are written on a new page, and each page is sealed with a code
-        that depends on everything written on it and on the page before. Change one word on an old page and every seal
-        after it breaks, so everyone notices.</li>
-        <li><b>${term("mining", "Mining")} is how a page gets added.</b> Sealing a page requires solving a puzzle that takes a lot of
+        <li><b>Pages are ${term("block", "blocks")}.</b> New payments are written on a new page, and each page gets a
+        ${term("hash", "fingerprint")}: a code that depends on everything written on it and on the page before. Change one word
+        on an old page and every fingerprint after it changes, so everyone notices.</li>
+        <li><b>${term("mining", "Mining")} is how a page gets added.</b> Adding a page requires solving a puzzle that takes a lot of
         computer guesses. Whoever solves it first adds the page and is paid in new coins. Because the puzzle is hard,
         nobody can quickly rewrite many pages.</li>
         <li><b>Your wallet is a secret key.</b> It lets you sign payments, like a signature only you can make. Without it,
@@ -105,7 +105,7 @@ function fingerprints(el) {
     <p>A hash function turns any text or file into a fixed-length code, its fingerprint. BapiCoin uses SHA-256, the same
     one as Bitcoin. The same input always gives the same fingerprint, a tiny change gives a completely different one,
     and you cannot work backwards from the fingerprint to the input.</p>
-    <div class="panel" style="margin-top: 20px; max-width: 640px">
+    <div class="box" style="margin-top: 20px; max-width: 640px">
       <label class="field"><span>Type something</span><input class="input" id="fp-in" value="BapiCoin" autocomplete="off"></label>
       <div class="hexgrid" id="fp-grid" style="margin-top: 16px" aria-label="SHA-256 fingerprint"></div>
       <p class="muted small" id="fp-diff" style="margin-top: 12px">Change one letter, or add a space at the end, and watch which characters change.</p>
@@ -134,7 +134,7 @@ function puzzle(el) {
     <p>To mine, you must find a number that, added to the data, gives a fingerprint starting with a certain number of
     zeros. Because fingerprints are unpredictable, the only way is to try number after number. Every extra zero makes
     it about 16 times harder. Checking someone's answer takes just one try.</p>
-    <div class="panel" style="margin-top: 20px">
+    <div class="box" style="margin-top: 20px">
       <div class="grid-even" style="gap: 16px">
         <label class="field"><span>Data</span><input class="input" id="pz-data" value="Alice pays Bob 2 BAPI" autocomplete="off"></label>
         <label class="field"><span>How many zeros at the start? <b id="pz-z-label">5</b></span>

@@ -22,17 +22,15 @@ export function render(el) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Send</h1>
-      <p>To pay someone, type their ${term("name", "name")} or their ${term("address", "address")}. Both are on the Wallet page on their own device.
-      Your browser ${term("signature", "signs")} the payment with your secret key before it leaves this page.</p>
+      <p>Your browser ${term("signature", "signs")} the payment with your key before it leaves this page.</p>
     </div>
-    <div class="grid-2">
-      <form class="panel stack" id="form" novalidate>
-        <div class="panel-title">New payment</div>
+    <div class="narrow">
+      <form class="stack" id="form" novalidate>
         <label class="field"><span>Their name or address</span>
-          <input class="input mono" id="to" placeholder="ella or bapi…" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <input class="input" id="to" placeholder="ella or bapi…" autocomplete="off" spellcheck="false" autocapitalize="off">
           <div class="resolve" id="resolved" aria-live="polite"></div>
         </label>
-        <div class="grid-even" style="gap: 12px">
+        <div class="grid-even" style="gap: 16px">
           <label class="field"><span>Amount (BAPI)</span><input class="input" id="amount" inputmode="decimal" value="1"></label>
           <label class="field"><span>${term("fee", "Tip for the miner")}</span><input class="input" id="fee" inputmode="decimal" value="0.0001"></label>
         </div>
@@ -40,7 +38,7 @@ export function render(el) {
         <p class="form-error" id="err" hidden></p>
         <button class="btn btn-primary btn-lg" id="send">Sign and send</button>
       </form>
-      <div id="side"></div>
+      <div id="side" style="margin-top: 40px"></div>
     </div>`;
   el.querySelector("#form").addEventListener("submit", submit);
   let lookupRun = 0;
@@ -148,21 +146,14 @@ function paintSide() {
   const side = root.querySelector("#side");
   if (!sent) {
     side.innerHTML = `
-      <div class="panel">
-        <div class="panel-title">What happens when you send</div>
-        <ol class="process">
-          <li><div><b>Your browser signs it</b><span>A ${term("signature", "signature")} works like a seal only your key can make, but anyone can check.</span></div></li>
-          <li><div><b>It waits in line</b><span>The payment joins the ${term("mempool", "waiting payments")} that every node keeps.</span></div></li>
-          <li><div><b>A miner puts it in a block</b><span>Once it is inside a mined block it is final and the coins have moved.</span></div></li>
-        </ol>
-      </div>`;
+      <p class="muted small">After you send, the payment waits in line until a miner puts it in a ${term("block", "block")}. Then it is final.</p>`;
     return;
   }
   const final = sent.block !== null;
   const tx = sent.tx;
   side.innerHTML = `
-    <div class="panel">
-      <div class="panel-title">Your payment</div>
+    <div style="border-top: 1px solid var(--line); padding-top: 28px">
+      <h2 style="margin-bottom: 14px">Your payment</h2>
       <div class="pipeline">
         <span class="stage done"><span class="dot"></span>Signed</span>
         <span class="bar done"></span>
@@ -174,7 +165,7 @@ function paintSide() {
         ? `You paid ${who(tx.recipient)} ${bapi(tx.amount)}. The payment is now part of the chain.`
         : `You are paying ${who(tx.recipient)} ${bapi(tx.amount)}. It becomes final when the next block is mined.`}</p>
       ${final ? "" : `<a class="btn" href="#mine?start=1">Mine a block now</a>`}
-      <h3 style="margin: 22px 0 6px">What did your browser just do?</h3>
+      <details class="raw" style="margin-top: 22px"><summary>Show what your browser signed</summary>
       <p class="muted small" style="margin-bottom: 12px">It wrote the payment below and signed it with your private key. Every node checks the
       signature, so nobody can change the amount or spend your coins without your key. The ${term("nonce", "nonce")}
       counts your payments, so the same payment can never be used twice.</p>
@@ -183,6 +174,7 @@ function paintSide() {
           .map(([k, v]) => `<div class="k">${k}<small>${FIELD_HELP[k] || ""}</small></div><div class="v${k === "signature" ? " signed" : ""}">${esc(typeof v === "number" ? num(v) : v)}</div>`)
           .join("")}
       </div>
-      <p class="muted small" style="margin-top: 10px">Payment id <span class="mono">${esc(sent.id)}</span></p>
+      <p class="muted small" style="margin-top: 10px; overflow-wrap: anywhere">Payment id <span class="mono">${esc(sent.id)}</span></p>
+      </details>
     </div>`;
 }

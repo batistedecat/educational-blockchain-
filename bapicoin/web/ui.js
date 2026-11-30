@@ -162,6 +162,16 @@ export function chainHtml(blocks, opts = {}) {
     .join("");
 }
 
+/** Jump (not glide) to the newest block, so scroll snapping lands on a whole card. */
+export function scrollToEnd(scroll) {
+  scroll.style.scrollBehavior = "auto";
+  scroll.scrollLeft = scroll.scrollWidth;
+  requestAnimationFrame(() => {
+    scroll.scrollLeft = scroll.scrollWidth;
+    scroll.style.scrollBehavior = "";
+  });
+}
+
 export const CHECK = `<svg viewBox="0 0 10 10"><path d="M2 5.2 4.2 7.4 8 3"/></svg>`;
 export const CROSS = `<svg viewBox="0 0 10 10"><path d="M3 3l4 4M7 3 3 7"/></svg>`;
 

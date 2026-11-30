@@ -1,4 +1,5 @@
 // Explorer: the chain drawn as linked blocks, and every block checked by this page.
+import { scrollToEnd as toEnd } from "../ui.js";
 import { api, isValidAddress, resolveRecipient, state } from "../store.js";
 import { hashHeader, meetsDifficulty, merkleRoot, targetHex } from "../sha256.js";
 import { bapi, chainHtml, compact, esc, fp, formatAmount, mark, num, term, when, ago, who } from "../ui.js";
@@ -16,10 +17,9 @@ export function render(el, { query }) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Explorer</h1>
-      <p>Everything in the chain is public. Here you can look inside every block and check it yourself:
-      this page recalculates each ${term("hash", "fingerprint")} in your browser, so you don't have to trust the server.</p>
+      <p>Every block is public. This page checks each ${term("hash", "fingerprint")} itself, so you don't have to trust the server.</p>
     </div>
-    <div class="stats" id="stats"></div>
+    <p class="summary" id="stats"></p>
 
     <section class="section">
       <div class="section-head">
@@ -30,25 +30,22 @@ export function render(el, { query }) {
         </form>
       </div>
       <div class="chain-scroll" id="chain-scroll"><div class="chain" id="chain"><p class="loading">Loading blocks…</p></div></div>
-      <p class="muted small">Newest on the right. Each arrow is a link: the block on the right stores the ${term("previous", "fingerprint of the block on its left")}.</p>
     </section>
 
     <section class="section" id="detail"></section>
 
     <section class="section">
-      <div class="section-head"><h2>Waiting payments</h2><p>Sent, but not yet in a ${term("block", "block")}. They become final when the next block is mined.</p></div>
-      <div class="panel" id="mempool"><p class="empty">Loading…</p></div>
+      <div class="section-head"><h2>Waiting payments</h2></div>
+      <div id="mempool"><p class="empty">Loading…</p></div>
     </section>
 
     <section class="section">
       <div class="section-head"><h2>Look up a name or address</h2></div>
-      <div class="panel">
-        <form class="row" id="lookup">
-          <input class="input mono" id="lookup-addr" placeholder="ella or bapi…" style="flex: 1; min-width: 220px" autocomplete="off" spellcheck="false">
-          <button class="btn">Look up</button>
-        </form>
-        <div id="lookup-out" style="margin-top: 12px"></div>
-      </div>
+      <form class="row narrow" id="lookup">
+        <input class="input" id="lookup-addr" placeholder="ella or bapi…" style="flex: 1; min-width: 200px" autocomplete="off" spellcheck="false">
+        <button class="btn">Look up</button>
+      </form>
+      <div id="lookup-out" style="margin-top: 12px"></div>
     </section>`;
 
   el.querySelector("#chain").addEventListener("click", (e) => {
@@ -72,11 +69,14 @@ export function render(el, { query }) {
 export function update() {
   if (!root || !state.info) return;
   const i = state.info;
-  root.querySelector("#stats").innerHTML = `
-    <div class="stat"><div class="stat-label">${term("block", "Blocks")}</div><div class="stat-value">${num(i.height + 1)}</div></div>
-    <div class="stat"><div class="stat-label">${term("mempool", "Waiting payments")}</div><div class="stat-value">${num(i.mempool_size)}</div></div>
-    <div class="stat"><div class="stat-label">${term("difficulty", "Difficulty")}</div><div class="stat-value" title="${num(i.difficulty)}">${compact(i.difficulty)} <small>guesses</small></div></div>
-    <div class="stat"><div class="stat-label">${term("node", "Other nodes")}</div><div class="stat-value">${num(i.peers.length)}</div></div>`;
+  const newest = blocks.length ? blocks[blocks.length - 1] : null;
+  const parts = [
+    `<b>${num(i.height + 1)}</b> blocks${newest && newest.index === i.height ? `, the newest added ${ago(newest.timestamp)}` : ""}`,
+    `about <b>${compact(i.difficulty)}</b> guesses to mine the next one`,
+    i.mempool_size ? `<b>${num(i.mempool_size)}</b> payment${i.mempool_size > 1 ? "s" : ""} waiting` : "no payments waiting",
+  ];
+  if (i.peers.length) parts.push(`connected to <b>${num(i.peers.length)}</b> other node${i.peers.length > 1 ? "s" : ""}`);
+  root.querySelector("#stats").innerHTML = parts.join(" · ") + ".";
   if (i.height !== lastHeight) loadBlocks();
   loadMempool();
 }
@@ -91,6 +91,7 @@ async function loadBlocks() {
     blocks = data.blocks;
     const enterIndex = previous >= 0 && height > previous ? height : undefined;
     paintChain(enterIndex);
+    update();
     if (selected === null) select(height, false);
     else if (previous < 0) select(selected, false, true);
   } catch (error) {
@@ -102,7 +103,7 @@ function paintChain(enterIndex) {
   const scroll = root.querySelector("#chain-scroll");
   const atEnd = scroll.scrollLeft + scroll.clientWidth >= scroll.scrollWidth - 40 || enterIndex === undefined;
   root.querySelector("#chain").innerHTML = chainHtml(blocks, { selected, mineAddress: state.wallet?.address, enterIndex });
-  if (atEnd) scroll.scrollLeft = scroll.scrollWidth;
+  if (atEnd) toEnd(scroll);
 }
 
 async function select(index, scroll, centre) {
@@ -113,7 +114,7 @@ async function select(index, scroll, centre) {
     try {
       block = await api(`/blocks/${index}`, { retries: 1 });
     } catch (error) {
-      root.querySelector("#detail").innerHTML = `<div class="panel"><p class="form-error">${esc(error.message === "no block with that index" ? `There is no block ${index} yet.` : error.message)}</p></div>`;
+      root.querySelector("#detail").innerHTML = `<div><p class="form-error">${esc(error.message === "no block with that index" ? `There is no block ${index} yet.` : error.message)}</p></div>`;
       return;
     }
   }
@@ -138,7 +139,7 @@ function paintDetail(b) {
   ];
   const height = state.info ? state.info.height : b.index;
   root.querySelector("#detail").innerHTML = `
-    <div class="panel">
+    <div style="border-top: 1px solid var(--line); padding-top: 28px">
       <div class="section-head" style="margin-bottom: 18px">
         <div><h2>Block ${num(b.index)}</h2><p class="muted small" style="margin-top: 2px">${ago(b.timestamp)} · ${when(b.timestamp)}</p></div>
         <div class="row">
@@ -156,13 +157,11 @@ function paintDetail(b) {
         <div>
           <h3 style="margin-bottom: 8px">Check it yourself</h3>
           <ul class="checks" id="checks"></ul>
-          <p class="muted small" style="margin-top: 10px">Calculated by this page from the block's data, with the same rules every node uses.</p>
         </div>
       </div>
 
       <h3 style="margin: 24px 0 8px">Payments in this block</h3>
       ${genesis ? `<p class="empty">The starting block has no payments. It is built into every node, so it needs no mining.</p>` : paymentsTable(b.transactions)}
-      ${genesis ? "" : `<p class="muted small" style="margin-top: 8px">The first entry of every block is the miner's ${term("reward", "reward")}: the only way new coins are created.</p>`}
       <details class="raw"><summary>Show the raw data</summary><pre class="json">${esc(JSON.stringify(b, null, 2))}</pre></details>
     </div>`;
   runChecks(b);
@@ -186,7 +185,7 @@ function paymentsTable(txs) {
         const reward = i === 0 && tx.sender === "COINBASE";
         return `<tr>
           <td>${paymentSentence(tx, reward)}</td>
-          <td>${reward ? `<span class="badge">Mining reward</span>` : "Payment"}</td>
+          <td class="muted">${reward ? "Mining reward" : "Payment"}</td>
           <td class="num">${reward ? "" : formatAmount(tx.fee)}</td>
         </tr>`;
       })

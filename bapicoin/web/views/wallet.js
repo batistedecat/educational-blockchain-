@@ -13,19 +13,20 @@ export function render(el) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Wallet</h1>
-      <p>Your wallet is really just one secret number, your ${term("privatekey", "private key")}. Two other values are
-      calculated from it. You can go from the private key to the address, but never back.</p>
+      <p>A wallet is one secret number, your ${term("privatekey", "private key")}. Everything else is calculated from it.</p>
     </div>
-    <div class="panel" id="name" style="margin-bottom: 20px"></div>
+    <div class="row" style="justify-content: space-between; align-items: flex-end; gap: 24px 40px; margin-bottom: 32px">
+      <div id="name"></div>
+      <div id="numbers"></div>
+    </div>
     <div id="keys"></div>
-    <div class="stats section" id="numbers" style="margin-top: 24px"></div>
     <section class="section">
       <div class="section-head"><h2>History</h2><p>Your payments and rewards in the last 100 blocks.</p></div>
-      <div class="panel" id="history"><p class="empty">Loading…</p></div>
+      <div id="history"><p class="empty">Loading…</p></div>
     </section>
     <section class="section">
       <div class="section-head"><h2>Keep this wallet</h2></div>
-      <div class="panel stack" id="backup"></div>
+      <div class="stack narrow" id="backup" style="max-width: 760px"></div>
     </section>`;
   el.addEventListener("click", onClick);
   el.addEventListener("change", onFile);
@@ -47,13 +48,14 @@ export function update() {
   if (!root) return;
   if (shownName !== myName()) paintName();
   const b = state.balance;
+  const waiting = pendingCount();
+  const next = !b ? "" : waiting ? `<a href="#mine?start=1">Mine a block now</a>` : b.balance ? `<a href="#send">Send BAPI</a>` : `<a href="#mine">Mine your first block</a>`;
   root.querySelector("#numbers").innerHTML = `
-    <div class="stat"><div class="stat-label">Balance</div><div class="stat-value">${b ? bapi(b.balance) : "…"}</div></div>
-    <div class="stat"><div class="stat-label">Payments sent</div><div class="stat-value">${b ? num(b.nonce) : "…"}</div></div>
-    <div class="stat"><div class="stat-label">${term("mempool", "Waiting")}</div><div class="stat-value">${b ? num(pendingCount()) : "…"}</div></div>
-    <div class="stat"><div class="stat-label">Next step</div><div class="stat-value" style="font-size: 15px; padding-top: 6px">${
-      !b ? "" : pendingCount() ? `<a href="#mine?start=1">Mine a block now</a>` : b.balance ? `<a href="#send">Send BAPI</a>` : `<a href="#mine">Mine your first block</a>`
-    }</div></div>`;
+    <div class="muted small">Balance</div>
+    <div class="balance">${b ? bapi(b.balance) : "…"}</div>
+    <div class="muted small" style="margin-top: 4px">${
+      b ? `${num(b.nonce)} payment${b.nonce === 1 ? "" : "s"} sent · ${waiting ? `${num(waiting)} waiting` : "nothing waiting"} · ${next}` : ""
+    }</div>`;
   loadHistory();
 }
 
@@ -62,11 +64,9 @@ function paintName() {
   shownName = myName();
   if (shownName) {
     box.innerHTML = `
-      <div class="row" style="justify-content: space-between">
-        <div><div class="muted small">Your ${term("name", "name")}</div><div class="name-big">${esc(shownName)}</div></div>
-        <p class="muted small" style="max-width: 460px">People can pay you by typing <b>${esc(shownName)}</b> on the Send page.
-        The name points to your address below, and only your private key could claim it.</p>
-      </div>`;
+      <div class="muted small">Your ${term("name", "name")}</div>
+      <div class="name-big">${esc(shownName)}</div>
+      `;
     return;
   }
   box.innerHTML = `
@@ -111,22 +111,22 @@ function paintKeys() {
   root.querySelector("#keys").innerHTML = `
     <div class="keys">
       <div class="key secret">
-        <h3><span>1. ${term("privatekey", "Private key")}</span><span class="badge">secret</span></h3>
+        <h3><span>${term("privatekey", "Private key")}</span></h3>
         <div class="hash-full">${reveal ? esc(w.privateKey) : "•".repeat(32)}</div>
-        <p>Like a password that can never be reset. Whoever has it controls the coins.</p>
+        <p>Never share it. Whoever has it controls the coins.</p>
         <button class="btn btn-sm" data-act="reveal" style="margin-top: 10px; align-self: flex-start">${reveal ? "Hide" : "Show"}</button>
       </div>
       <div class="arrow">${ARROW}<span>one way</span></div>
       <div class="key">
-        <h3><span>2. ${term("publickey", "Public key")}</span></h3>
+        <h3><span>${term("publickey", "Public key")}</span></h3>
         <div class="hash-full">${esc(w.publicKey)}</div>
-        <p>Calculated from the private key. Others use it to check your signatures.</p>
+        <p>Lets others check your signatures.</p>
       </div>
       <div class="arrow">${ARROW}<span>one way</span></div>
       <div class="key">
-        <h3><span>3. ${term("address", "Address")}</span></h3>
+        <h3><span>${term("address", "Address")}</span></h3>
         <div class="hash-full" style="color: var(--ink)">${esc(w.address)}</div>
-        <p>A short fingerprint of the public key. This is what you share to get paid.</p>
+        <p>Share this to get paid.</p>
         <button class="btn btn-sm copy" data-act="copy" style="margin-top: 10px; align-self: flex-start">Copy address</button>
       </div>
     </div>`;
@@ -134,10 +134,9 @@ function paintKeys() {
 
 function paintBackup() {
   root.querySelector("#backup").innerHTML = `
-    <p>This wallet is saved in this browser only, and your private key never leaves this device. If you clear your
-    browser data or switch devices, it is gone. Download the key file to keep it, and load it again later.</p>
+    <p class="muted">This wallet lives only in this browser. Download it to keep it.</p>
     <div class="row">
-      <button class="btn btn-primary" data-act="download">Download wallet.json</button>
+      <button class="btn" data-act="download">Download wallet.json</button>
       <label class="btn">Load a saved wallet<input type="file" accept=".json,application/json" id="file" hidden></label>
       <button class="btn" data-act="new">${confirmNew ? "Yes, replace this wallet" : "Start a new wallet"}</button>
       ${confirmNew ? `<button class="btn-link" data-act="cancel">Cancel</button>` : ""}
@@ -145,7 +144,7 @@ function paintBackup() {
     <p class="${confirmNew ? "form-error" : "muted small"}">${
       confirmNew
         ? "A new wallet replaces this one. Download this one first if you want to keep its coins."
-        : "Practice only. Real wallets also keep the key on your own device, often on a separate piece of hardware."
+        : ""
     }</p>
     <p class="form-error" id="file-err" hidden></p>`;
 }
@@ -207,7 +206,7 @@ async function loadHistory() {
     for (const tx of pending.transactions) {
       if (tx.sender !== me && tx.recipient !== me) continue;
       const out = tx.sender === me;
-      rows.push({ what: out ? "Sent" : "Received", amount: out ? -tx.amount : tx.amount, other: out ? tx.recipient : tx.sender, status: `<span class="badge wait">waiting</span>`, time: "" });
+      rows.push({ what: out ? "Sent" : "Received", amount: out ? -tx.amount : tx.amount, other: out ? tx.recipient : tx.sender, time: `<span class="badge wait">waiting</span>` });
     }
     for (const b of recent.blocks.slice().reverse()) {
       b.transactions.forEach((tx, i) => {
@@ -215,10 +214,9 @@ async function loadHistory() {
         const reward = i === 0 && tx.sender === "COINBASE";
         const out = tx.sender === me;
         rows.push({
-          what: reward ? "Mining reward" : out ? "Sent" : "Received",
+          what: `${reward ? "Mining reward" : out ? "Sent" : "Received"}, block <a href="#explorer?block=${b.index}">${num(b.index)}</a>`,
           amount: out ? -(tx.amount + tx.fee) : tx.amount,
           other: reward ? "" : out ? tx.recipient : tx.sender,
-          status: `<a href="#explorer?block=${b.index}">final, block ${num(b.index)}</a>`,
           time: when(b.timestamp),
         });
       });
@@ -226,11 +224,11 @@ async function loadHistory() {
     const box = root.querySelector("#history");
     box.innerHTML = rows.length
       ? `<div class="table-wrap"><table class="table">
-          <thead><tr><th>What</th><th class="num">Amount</th><th>With</th><th>Status</th><th>Time</th></tr></thead>
+          <thead><tr><th>What</th>${rows.some((r) => r.other) ? "<th>With</th>" : ""}<th>When</th><th class="num">Amount</th></tr></thead>
           <tbody>${rows
             .map(
-              (r) => `<tr><td>${r.what}</td><td class="num ${r.amount > 0 ? "plus" : ""}">${r.amount > 0 ? "+" : "−"}${formatAmount(Math.abs(r.amount))}</td>
-              <td>${r.other ? who(r.other) : ""}</td><td>${r.status}</td><td class="muted small">${r.time}</td></tr>`,
+              (r) => `<tr><td>${r.what}</td>${rows.some((x) => x.other) ? `<td>${r.other ? who(r.other) : ""}</td>` : ""}<td class="muted small">${r.time}</td>
+              <td class="num ${r.amount > 0 ? "plus" : ""}">${r.amount > 0 ? "+" : "−"}${formatAmount(Math.abs(r.amount))} BAPI</td></tr>`,
             )
             .join("")}</tbody></table></div>`
       : `<p class="empty">Nothing yet. <a href="#mine">Mine your first block</a> to receive 3 BAPI.</p>`;

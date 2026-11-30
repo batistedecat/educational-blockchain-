@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BapiCoin</title>
   <meta name="description" content="BapiCoin is a small practice cryptocurrency that shows, step by step, how blockchains like Bitcoin work.">
-  <meta name="theme-color" content="#f5f5f2">
+  <meta name="theme-color" content="#131210">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,10 +32,7 @@
         <a href="#wallet" data-route="wallet">Wallet</a>
         <a href="#learn" data-route="learn">Learn</a>
       </nav>
-      <a class="wallet-chip" href="#wallet" id="wallet-chip" title="Your balance">
-        <span class="status-dot" id="status-dot"></span>
-        <span id="chip-balance">…</span>
-      </a>
+      <a class="wallet-chip" href="#wallet" id="wallet-chip" title="Your wallet"><span id="chip-balance">…</span></a>
     </div>
   </header>
 
@@ -47,7 +45,7 @@
   <footer class="footer">
     <div class="footer-inner">
       <span>BapiCoin is a practice network for learning. Its coins have no value.</span>
-      <span id="footer-node"></span>
+      <span class="footer-node"><span class="status-dot" id="status-dot"></span><span id="footer-node"></span></span>
     </div>
   </footer>
 

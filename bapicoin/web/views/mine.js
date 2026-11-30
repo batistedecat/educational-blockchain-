@@ -1,5 +1,6 @@
 // Mine: one click to mine blocks, with the guessing shown as it happens.
-import { api, state } from "../store.js";
+import { scrollToEnd as toEnd } from "../ui.js";
+import { api, pendingCount, state } from "../store.js";
 import { mining, onMining, startMining, stopMining } from "../mining.js";
 import { threadCount } from "../miner.js";
 import { targetHex } from "../sha256.js";
@@ -24,16 +25,17 @@ export function render(el, { query }) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Mine</h1>
-      <p>${term("mining", "Mining")} is how new ${term("block", "blocks")} are added to the chain. To add a block,
-      a computer must win a guessing game: find a number that gives the block a ${term("hash", "fingerprint")}
-      starting with enough zeros. Whoever finds it first earns 3 BAPI plus the ${term("fee", "tips")} in that block.</p>
+      <p>Guess numbers until the block's ${term("hash", "fingerprint")} starts with enough zeros. The first to find one earns 3 BAPI.</p>
     </div>
 
+    <ol class="process" id="process">
+      ${STEPS.map(([key, title, text]) => `<li data-step="${key}" title="${text}"><b>${title}</b></li>`).join("")}
+    </ol>
+
     <div class="grid-2">
-      <div class="panel">
-        <div class="panel-title">Mine a block</div>
+      <div>
         <div class="row" style="justify-content: space-between">
-          <span class="muted small">How many blocks?</span>
+          <span class="muted">How many blocks?</span>
           <div class="seg" role="group" aria-label="How many blocks" id="count">
             ${[1, 3, 5, 10].map((n) => `<button type="button" data-n="${n}" aria-pressed="${n === count}">${n}</button>`).join("")}
           </div>
@@ -42,57 +44,48 @@ export function render(el, { query }) {
           <button class="btn btn-primary btn-lg" id="go" style="flex: 1">Start mining</button>
         </div>
         <p class="muted small" id="expect" style="margin-top: 10px"></p>
+        <p class="small" id="pending-note" hidden style="margin-top: 10px"></p>
 
-        <div class="stats" style="margin-top: 18px; grid-template-columns: repeat(3, minmax(0, 1fr))">
-          <div class="stat"><div class="stat-label">Guesses</div><div class="stat-value" id="s-tried">0</div></div>
-          <div class="stat"><div class="stat-label">Per second</div><div class="stat-value" id="s-rate">0</div></div>
-          <div class="stat"><div class="stat-label">Time</div><div class="stat-value" id="s-time">0.0 s</div></div>
+        <div id="live" hidden style="margin-top: 26px">
+          <div class="stats">
+            <div class="stat"><div class="stat-label">Guesses</div><div class="stat-value" id="s-tried">0</div></div>
+            <div class="stat"><div class="stat-label">Per second</div><div class="stat-value" id="s-rate">0</div></div>
+            <div class="stat"><div class="stat-label">Time</div><div class="stat-value" id="s-time">0.0 s</div></div>
+          </div>
+          <div class="meter" aria-hidden="true" style="margin-top: 12px"><div id="meter"></div></div>
+          <p class="muted small" id="meter-label" style="margin-top: 6px"></p>
         </div>
-        <div class="meter" aria-hidden="true"><div id="meter"></div></div>
-        <p class="muted small" id="meter-label" style="margin-top: 6px">Compared with the average number of guesses needed.</p>
-
-        <ol class="process" id="process">
-          ${STEPS.map(([key, title, text]) => `<li data-step="${key}"><div><b>${title}</b><span>${text}</span></div></li>`).join("")}
-        </ol>
         <p class="form-error" id="mine-error" hidden style="margin-top: 14px"></p>
         <p class="muted small" id="mine-notice" hidden style="margin-top: 14px"></p>
+
+        <div id="results-panel" hidden style="margin-top: 28px">
+          <h3>This session</h3>
+          <div class="results" id="results"></div>
+        </div>
       </div>
 
-      <div class="stack">
-        <div class="panel candidate" id="candidate">
-          <div class="candidate-head">
-            <h2 id="c-title">Next block</h2>
-            <span class="state" id="c-state">Waiting to start</span>
-          </div>
-          <div class="fields">
-            <div>${term("previous", "Previous")}</div><div class="val" id="c-prev"></div>
-            <div>Payments</div><div class="val" id="c-txs"></div>
-            <div>Time</div><div class="val" id="c-time"></div>
-            <div>${term("difficulty", "Difficulty")}</div><div class="val" id="c-diff"></div>
-            <div>${term("nonce", "Guess (nonce)")}</div><div><span class="nonce" id="c-nonce">–</span></div>
-          </div>
-          <div class="compare">
-            <div class="compare-row"><span>${term("target", "Must be below")}</span><span id="c-target" class="hash-full"></span></div>
-            <div class="compare-row"><span>${term("hash", "Fingerprint")}</span><span id="c-hash" class="hash-full muted">appears when guessing starts</span></div>
-            <div class="verdict bad" id="c-verdict"></div>
-            <div class="guesses" id="guesses" aria-hidden="true"></div>
-          </div>
+      <div class="box candidate" id="candidate">
+        <div class="candidate-head">
+          <h2 id="c-title">Next block</h2>
+          <span class="state" id="c-state">Waiting to start</span>
         </div>
-        <div class="panel" id="results-panel" hidden>
-          <div class="panel-title">This session</div>
-          <div class="results" id="results"></div>
+        <div class="fields">
+          <div>${term("previous", "Previous")}</div><div class="val" id="c-prev"></div>
+          <div>Payments</div><div class="val" id="c-txs"></div>
+          <div>Time</div><div class="val" id="c-time"></div>
+          <div>${term("difficulty", "Difficulty")}</div><div class="val" id="c-diff"></div>
+          <div>${term("nonce", "Guess (nonce)")}</div><div><span class="nonce" id="c-nonce">–</span></div>
+        </div>
+        <div class="compare">
+          <div class="compare-row"><span>${term("target", "Must be below")}</span><span id="c-target" class="hash-full"></span></div>
+          <div class="compare-row"><span>${term("hash", "Fingerprint")}</span><span id="c-hash" class="hash-full muted">appears when guessing starts</span></div>
+          <div class="verdict bad" id="c-verdict"></div>
+          <div class="guesses" id="guesses" aria-hidden="true"></div>
         </div>
       </div>
     </div>
 
-    <section class="section">
-      <div class="section-head">
-        <h2>The chain</h2>
-        <p>Each block points to the fingerprint of the block before it. Hover a fingerprint to see the link.</p>
-      </div>
-      <div class="chain-scroll" id="chain-scroll"><div class="chain" id="chain"></div></div>
-      <p class="muted small"><a href="#explorer">Open the explorer</a> to look inside every block.</p>
-    </section>`;
+    <p class="muted small" style="margin-top: 40px"><a href="#explorer">See the chain</a> in the explorer.</p>`;
 
   el.querySelector("#count").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-n]");
@@ -101,10 +94,6 @@ export function render(el, { query }) {
     for (const x of el.querySelectorAll("#count button")) x.setAttribute("aria-pressed", x === b);
   });
   el.querySelector("#go").addEventListener("click", () => (mining.running ? stopMining() : startMining(count)));
-  el.querySelector("#chain").addEventListener("click", (e) => {
-    const card = e.target.closest(".blk");
-    if (card) location.hash = `#explorer?block=${card.dataset.index}`;
-  });
 
   const off = onMining(onEvent);
   paintAll();
@@ -131,16 +120,16 @@ export function update() {
 }
 
 async function loadChain(enterIndex) {
-  if (!state.info) return;
+  if (!state.info || !root || !root.querySelector("#chain")) return;
   try {
-    const start = Math.max(0, state.info.height - 5);
-    const data = await api(`/blocks?start=${start}&limit=6`, { retries: 1 });
+    const start = Math.max(0, state.info.height - 1);
+    const data = await api(`/blocks?start=${start}&limit=2`, { retries: 1 });
     if (!root) return;
     chainBlocks = data.blocks;
     const chain = root.querySelector("#chain");
     chain.innerHTML = chainHtml(chainBlocks, { mineAddress: state.wallet?.address, enterIndex });
     const scroll = root.querySelector("#chain-scroll");
-    scroll.scrollLeft = scroll.scrollWidth;
+    toEnd(scroll);
   } catch {
     /* the header shows connection problems */
   }
@@ -200,8 +189,11 @@ function paintIdle() {
   if (!root || !state.info) return;
   const threads = threadCount();
   root.querySelector("#expect").innerHTML =
-    `One block takes about <b>${num(state.info.difficulty)}</b> guesses on average. ` +
-    `Your browser guesses on ${threads} thread${threads > 1 ? "s" : ""}, so this usually takes a few seconds.`;
+    `About ${num(state.info.difficulty)} guesses per block, on ${threads} thread${threads > 1 ? "s" : ""}. Usually a few seconds.`;
+  const waiting = pendingCount();
+  const note = root.querySelector("#pending-note");
+  note.hidden = !waiting || mining.running;
+  note.textContent = waiting ? `Your payment${waiting > 1 ? "s are" : " is"} waiting. Mining the next block makes ${waiting > 1 ? "them" : "it"} final.` : "";
   if (!mining.running && !mining.found) paintCandidate();
 }
 
@@ -210,14 +202,13 @@ function paintCandidate() {
   const box = root.querySelector("#candidate");
   const found = mining.phase === "share" || (!mining.running && mining.found);
   const block = mining.phase === "share" ? mining.found : !mining.running && mining.found ? mining.found : t;
-  box.classList.toggle("found", !!found);
   const title = root.querySelector("#c-title");
   const st = root.querySelector("#c-state");
   if (block) {
     title.textContent = `Block ${num(block.index)}`;
     const payments = block.transactions.length - 1;
     root.querySelector("#c-prev").innerHTML = fp(block.previous_hash, 16);
-    root.querySelector("#c-txs").innerHTML = `1 reward${payments ? ` + ${payments} payment${payments > 1 ? "s" : ""}` : ""} &nbsp;${fp(block.merkle_root, 10, "plain")}`;
+    root.querySelector("#c-txs").innerHTML = `1 reward${payments ? ` + ${payments} payment${payments > 1 ? "s" : ""}` : ""}`;
     root.querySelector("#c-time").textContent = when(block.timestamp);
     root.querySelector("#c-diff").textContent = `${num(block.difficulty)} guesses on average`;
     root.querySelector("#c-target").innerHTML = hashGrouped(targetHex(block.difficulty));
@@ -235,6 +226,7 @@ function paintCandidate() {
   else if (mining.phase === "share") st.innerHTML = `<span class="pulse"></span>Sharing with the network`;
   else if (found) st.textContent = "Added to the chain";
   else st.textContent = "Waiting to start";
+  st.classList.toggle("ok", !!found && !mining.running);
 }
 
 function paintProgress() {
@@ -242,6 +234,7 @@ function paintProgress() {
   const block = mining.found && (mining.phase === "share" || !mining.running) ? mining.found : mining.template;
   const guessing = mining.running && mining.phase === "guess";
   const solved = mining.phase === "share" || (!mining.running && mining.found);
+  root.querySelector("#live").hidden = !mining.running && mining.tried === 0;
   root.querySelector("#s-tried").textContent = compact(mining.tried);
   root.querySelector("#s-rate").textContent = compact(Math.round(mining.rate));
   const seconds = guessing ? (performance.now() - mining.started) / 1000 : mining.seconds || 0;
@@ -275,7 +268,10 @@ function paintProgress() {
   }
   const rows = recent.map(([n, h]) => `<div><span class="n">Guess ${num(n)}</span>${esc(h)}</div>`);
   if (solved && mining.hash) rows.unshift(`<div class="win"><span class="n">Guess ${num(mining.tried)}</span>${esc(mining.hash)}</div>`);
-  root.querySelector("#guesses").innerHTML = guessing || solved ? rows.slice(0, 6).join("") : "";
+  const shown = guessing || solved ? rows.slice(0, 6) : [];
+  const list = root.querySelector("#guesses");
+  list.innerHTML = shown.join("");
+  list.classList.toggle("many", shown.length > 4);
 }
 
 function paintResults() {
