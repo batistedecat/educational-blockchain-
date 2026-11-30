@@ -38,30 +38,46 @@ Instead of pretending to know what it is, I decided to build a simple blockchain
 - **Peer-to-peer gossip** of transactions and blocks, and peer discovery
 - **Consensus**: the valid chain with the most cumulative work wins
 - **Persistence** to disk
-- A test suite with 61 tests
+- A test suite with 71 tests
 
 ---
 
-## Live Frontend
+## Web Interface
 
-👉 **https://bapicoin.streamlit.app**
+👉 **https://bapicoin-blockchain.onrender.com**
 
-The web app is written for people with no technical background. Every
-section explains in plain words what is happening, and a word list explains
-the terms. It has five sections:
+The node serves its own website: open the node's address in a browser and you
+get the web interface; programs asking for JSON (other nodes, the command-line
+wallet, curl) still get the API. It is plain HTML, CSS and JavaScript in
+`bapicoin/web/`, with no build step.
 
-* **Mine**: mine 1 to 10 blocks with one click and watch the guesses as they
-  happen. A practice wallet is created automatically for each visitor.
-* **Send**: pay another address, see what signing a payment means, and make
-  it final with one click.
+The site is written for people with no technical background. Underlined words
+show a plain explanation when you point at them, and a "next step" line always
+says what to do next. It has five sections:
+
+* **Mine**: mine 1 to 10 blocks with one click. The block being mined is drawn
+  field by field, and you watch the guesses, the fingerprint and the target as
+  they happen. Mining runs in your browser on several threads.
+* **Explorer**: the chain drawn as linked blocks (hover a fingerprint to see
+  the link to the next block), what every field means, and checks the page
+  recalculates itself (fingerprint, mining puzzle, payments, link).
+* **Send**: pay another address, follow the payment from signed to waiting to
+  final, and see every field of the signed payment explained.
 * **Wallet**: how the private key, public key and address relate, your
   history, and a `wallet.json` backup that also works with the command-line wallet.
-* **Explorer**: the latest blocks, what every field means, and checks you can
-  see for yourself (fingerprint, mining puzzle, payments).
-* **Learn**: short experiments on fingerprints (hashes), the mining puzzle,
-  changing the past, signatures and consensus, plus a word list.
+* **Learn**: the basics, fingerprints (hashes), the mining puzzle, changing the
+  past (break a practice chain and try to repair it), signatures and
+  consensus, plus a word list.
 
-The app's colours and toolbar are set in `.streamlit/config.toml`.
+The wallet is created in the browser and kept there (`localStorage`): the
+private key never leaves your device, and payments are signed in the page.
+
+To try it locally, run a node (`python -m bapicoin node --port 5001`) and open
+http://localhost:5001. Add `?node=https://other-node` to the page address to
+use the page with another node.
+
+The older Streamlit app (`streamlit_interface.py`) still works but is no
+longer needed.
 
 ---
 
@@ -226,9 +242,10 @@ be more than about 600,000 BAPI.
 | `bapicoin/chain.py` | Validation, balances, mempool, consensus |
 | `bapicoin/storage.py` | Saving the chain to disk |
 | `bapicoin/p2p.py` | Peers, gossip |
-| `bapicoin/node.py` | HTTP API (Flask) |
+| `bapicoin/node.py` | HTTP API (Flask), also serves the website |
+| `bapicoin/web/` | Website: HTML, CSS and JavaScript (mining, signing and checks run in the browser) |
 | `bapicoin/cli.py` | `python -m bapicoin node / wallet / mine` |
-| `streamlit_interface.py` | Web frontend |
+| `streamlit_interface.py` | Older Streamlit frontend |
 | `tests/` | pytest suite |
 
 ---
@@ -237,7 +254,7 @@ be more than about 600,000 BAPI.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/` | Node info: network, height, tip, difficulty, peers |
+| GET | `/` | Node info: network, height, tip, difficulty, peers (browsers get the website) |
 | GET | `/chain` | The full chain |
 | GET | `/blocks?start=N&limit=M` | A range of blocks |
 | GET | `/blocks/<index>` | One block |
@@ -274,13 +291,11 @@ curl -X POST -H "Content-Type: application/json" \
   * `BAPICOIN_DATA_DIR`: where to store the chain (use a persistent disk if you have one)
   * `BAPICOIN_MINE_TOKEN`: if set, `POST /mine` needs the header `X-Mine-Token`
   * `BAPICOIN_REQUESTS_PER_MINUTE`: POST requests allowed per client per minute
-    (default 60). All Streamlit Cloud users share one IP address, so raise this
-    (e.g. to 600) if many people use the web app at the same time.
+    (default 60). Each visitor of the website counts separately.
 * Public nodes refuse private/local peer addresses by default
   (`BAPICOIN_ALLOW_PRIVATE_PEERS=1` turns that off).
 
-The Streamlit frontend reads the node URL from `BAPICOIN_NODE_URL` or
-`node_url` in `.streamlit/secrets.toml`.
+Nothing else is needed for the website: it is served by the same node.
 
 ---
 
