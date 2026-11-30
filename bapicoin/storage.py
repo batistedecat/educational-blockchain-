@@ -23,11 +23,28 @@ class Storage:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.path = self.data_dir / "node.json"
+        self.names_path = self.data_dir / "names.json"
         self._write_lock = threading.Lock()
 
     def save(self, blockchain, peers=()) -> None:
         data = blockchain.export()
         data["peers"] = sorted(peers)
+        self._write(self.path, data)
+
+    def save_names(self, registry) -> None:
+        self._write(self.names_path, {"names": registry.records()})
+
+    def load_names(self, registry) -> None:
+        """Load saved names. Every record is checked again, bad ones are dropped."""
+        try:
+            with open(self.names_path) as f:
+                registry.merge(json.load(f).get("names"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, AttributeError) as error:
+            log.error("could not read %s (%s); starting with no names", self.names_path, error)
+
+    def _write(self, path, data) -> None:
         with self._write_lock:
             fd, tmp = tempfile.mkstemp(dir=self.data_dir, prefix=".node-", suffix=".json")
             try:
@@ -35,7 +52,7 @@ class Storage:
                     json.dump(data, f)
                     f.flush()
                     os.fsync(f.fileno())
-                os.replace(tmp, self.path)
+                os.replace(tmp, path)
             except BaseException:
                 if os.path.exists(tmp):
                     os.unlink(tmp)

@@ -1,5 +1,5 @@
 // Page shell: navigation, the wallet chip, the "next step" hint and word tooltips.
-import { loadWallet, pendingCount, refresh, startPolling, state, subscribe } from "./store.js";
+import { loadWallet, myName, NAME_RULE, pendingCount, refresh, registerName, startPolling, state, subscribe } from "./store.js";
 import { mining, onMining } from "./mining.js";
 import { bapi, esc, GLOSSARY } from "./ui.js";
 import * as mine from "./views/mine.js";
@@ -41,7 +41,8 @@ function updateChrome() {
   dot.className = "status-dot" + (state.online === true ? " online" : state.online === false ? " offline" : "");
   dot.title = state.online ? "Connected to the network" : state.online === false ? "Cannot reach the network" : "Connecting";
   const chip = document.getElementById("chip-balance");
-  chip.textContent = mining.running ? "Mining…" : state.balance ? bapi(state.balance.balance) : state.online === false ? "Offline" : "…";
+  const label = mining.running ? "Mining…" : state.balance ? bapi(state.balance.balance) : state.online === false ? "Offline" : "…";
+  chip.textContent = myName() ? `${myName()} · ${label}` : label;
   document.getElementById("footer-node").textContent = state.info ? `Network ${state.info.network} · node ${state.info.version}` : "";
   updateNextStep();
 }
@@ -59,6 +60,13 @@ function updateNextStep() {
       <button class="btn btn-sm" data-action="retry">Try again</button>`;
   } else if (mining.running) {
     html = "";
+  } else if (state.info && !myName() && name !== "wallet") {
+    html = `<span><strong>First step:</strong> choose a name, so people can pay you by name instead of a long address.</span>
+      <form class="namebox" data-action="name">
+        <input class="input" name="name" placeholder="e.g. ella" autocomplete="off" spellcheck="false" maxlength="20" aria-label="Your name">
+        <button class="btn btn-sm btn-primary">Save name</button>
+        <span class="form-error small" data-name-error></span>
+      </form>`;
   } else if (state.balance && state.balance.balance === 0 && pendingCount() === 0) {
     html = name === "mine" ? "" : `<span><strong>Next step:</strong> mine your first block to receive 3 BAPI. It takes a few seconds.</span>
       <a class="btn btn-sm" href="#mine">Go to Mine</a>`;
@@ -69,9 +77,41 @@ function updateNextStep() {
     html = `<span><strong>Next step:</strong> send some BAPI to someone, or look inside the chain.</span>
       <span class="row"><a class="btn btn-sm" href="#send">Send</a><a class="btn btn-sm" href="#explorer">Explorer</a></span>`;
   }
+  const input = box.querySelector("input[name=name]");
+  const focused = input && document.activeElement === input;
+  if (input && html.includes('data-action="name"')) return; // keep the form the person may be typing in
   box.hidden = !html;
   box.innerHTML = html ? `<div class="nextstep-inner${warn ? " warn" : ""}">${html}</div>` : "";
+  const fresh = box.querySelector("input[name=name]");
+  if (fresh) {
+    fresh.value = nameDraft;
+    if (focused) fresh.focus();
+  }
 }
+
+let nameDraft = "";
+document.getElementById("nextstep").addEventListener("input", (e) => {
+  if (e.target.name === "name") nameDraft = e.target.value;
+});
+document.getElementById("nextstep").addEventListener("submit", async (e) => {
+  const form = e.target.closest("[data-action=name]");
+  if (!form) return;
+  e.preventDefault();
+  const out = form.querySelector("[data-name-error]");
+  const value = form.name.value.trim().toLowerCase();
+  if (!NAME_RULE.test(value)) {
+    out.textContent = "3 to 20 characters: lowercase letters, digits or _, starting with a letter.";
+    return;
+  }
+  form.querySelector("button").disabled = true;
+  try {
+    await registerName(value);
+    nameDraft = "";
+  } catch (error) {
+    out.textContent = error.message.replace(/^the name/, "The name");
+    form.querySelector("button").disabled = false;
+  }
+});
 
 document.getElementById("nextstep").addEventListener("click", (e) => {
   if (e.target.closest("[data-action=retry]")) {

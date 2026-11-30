@@ -16,6 +16,7 @@ from flask import Flask, Response, jsonify, request
 from . import __version__
 from .chain import Blockchain
 from .crypto import is_valid_address
+from .names import NameRegistry, normalize
 from .p2p import PeerManager
 from .params import DEFAULT_PARAMS, Params
 from .storage import Storage
@@ -71,6 +72,8 @@ class Node:
         self.blockchain = Blockchain(config.params)
         self.storage = Storage(config.data_dir)
         self.peers = PeerManager(config.public_url, allow_private=config.allow_private_peers)
+        self.names = NameRegistry(config.params.network_id)
+        self.storage.load_names(self.names)
         saved_peers = self.storage.load(self.blockchain)
         for peer in list(config.peers) + saved_peers:
             try:
@@ -108,6 +111,17 @@ class Node:
             replaced = self.sync_from(peer) or replaced
         return replaced
 
+    def sync_names(self) -> int:
+        """Copy name records from every peer (bad or clashing ones are skipped)."""
+        changed = 0
+        for peer in self.peers.list():
+            data = self.peers.get_json(peer, "/names")
+            if isinstance(data, dict):
+                changed += self.names.merge(data.get("names"))
+        if changed:
+            self.storage.save_names(self.names)
+        return changed
+
     def discover_peers(self) -> None:
         """Tell our peers about us and learn about their peers."""
         for peer in self.peers.list():
@@ -128,6 +142,7 @@ class Node:
                 self.discover_peers()
                 if self.sync_all():
                     log.info("caught up with the network (height %d)", self.blockchain.height)
+                self.sync_names()
                 self.save()
             except Exception:  # never let the background thread die
                 log.exception("background sync failed")
@@ -348,6 +363,47 @@ def create_app(config: NodeConfig | None = None) -> Flask:
                 "block": block,
             }
         ), 201
+
+    # ---------------------------------------------------------------- names
+
+    @app.get("/names")
+    def list_names():
+        records = node.names.records()
+        return jsonify({"names": records, "count": len(records)})
+
+    @app.get("/names/<name>")
+    def get_name(name):
+        record = node.names.get(name)
+        if record is None:
+            return error("no one has this name", 404)
+        return jsonify(record)
+
+    @app.get("/names/address/<address>")
+    def name_of_address(address):
+        record = node.names.by_address.get(address)
+        if record is None:
+            return error("this address has no name", 404)
+        return jsonify(record)
+
+    @app.post("/names")
+    def register_name():
+        """Claim a name with a record signed by the wallet (see bapicoin/names.py).
+
+        Owners send {"record": {...}}. Other nodes forward records with an
+        "origin"; those may be older. Either way the first claim of a name wins.
+        """
+        body = json_body()
+        record = body.get("record") if body else None
+        origin = body.get("origin") if body else None
+        try:
+            changed = node.names.add(record, fresh=origin is None)
+        except ValidationError as exc:
+            return error(str(exc))
+        if changed:
+            node.storage.save_names(node.names)
+            node.peers.broadcast("/names", {"record": record, "origin": config.public_url or "peer"}, exclude=origin)
+            return jsonify({"message": f"the name {record['name']} is now yours", "name": record["name"]}), 201
+        return jsonify({"message": "name already known", "name": normalize(record["name"])}), 200
 
     # ---------------------------------------------------------------- peers
 

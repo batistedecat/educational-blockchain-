@@ -1,6 +1,6 @@
 // Wallet: the three keys, the balance and history, and backing up the key.
-import { api, newPrivateKey, pendingCount, state, useWallet, walletFromKey } from "../store.js";
-import { ARROW, bapi, copyText, download, esc, formatAmount, num, short, term, when } from "../ui.js";
+import { api, myName, NAME_RULE, newPrivateKey, pendingCount, registerName, state, useWallet, walletFromKey } from "../store.js";
+import { ARROW, bapi, copyText, download, esc, formatAmount, num, term, when, who } from "../ui.js";
 
 let root = null;
 let reveal = false;
@@ -16,6 +16,7 @@ export function render(el) {
       <p>Your wallet is really just one secret number, your ${term("privatekey", "private key")}. Two other values are
       calculated from it. You can go from the private key to the address, but never back.</p>
     </div>
+    <div class="panel" id="name" style="margin-bottom: 20px"></div>
     <div id="keys"></div>
     <div class="stats section" id="numbers" style="margin-top: 24px"></div>
     <section class="section">
@@ -28,18 +29,23 @@ export function render(el) {
     </section>`;
   el.addEventListener("click", onClick);
   el.addEventListener("change", onFile);
+  el.addEventListener("submit", onName);
+  paintName();
   paintKeys();
   paintBackup();
   update();
   return () => {
     el.removeEventListener("click", onClick);
     el.removeEventListener("change", onFile);
+    el.removeEventListener("submit", onName);
     root = null;
   };
 }
 
+let shownName;
 export function update() {
   if (!root) return;
+  if (shownName !== myName()) paintName();
   const b = state.balance;
   root.querySelector("#numbers").innerHTML = `
     <div class="stat"><div class="stat-label">Balance</div><div class="stat-value">${b ? bapi(b.balance) : "…"}</div></div>
@@ -49,6 +55,55 @@ export function update() {
       !b ? "" : pendingCount() ? `<a href="#mine?start=1">Mine a block now</a>` : b.balance ? `<a href="#send">Send BAPI</a>` : `<a href="#mine">Mine your first block</a>`
     }</div></div>`;
   loadHistory();
+}
+
+function paintName() {
+  const box = root.querySelector("#name");
+  shownName = myName();
+  if (shownName) {
+    box.innerHTML = `
+      <div class="row" style="justify-content: space-between">
+        <div><div class="muted small">Your ${term("name", "name")}</div><div class="name-big">${esc(shownName)}</div></div>
+        <p class="muted small" style="max-width: 460px">People can pay you by typing <b>${esc(shownName)}</b> on the Send page.
+        The name points to your address below, and only your private key could claim it.</p>
+      </div>`;
+    return;
+  }
+  box.innerHTML = `
+    <form class="stack" id="name-form">
+      <div><h2>Choose your name</h2>
+      <p class="muted small" style="margin-top: 4px">Then people can pay "<b>ella</b>" instead of a 44-character address.
+      Each name can be taken only once, and your wallet keeps it for good.</p></div>
+      <div class="namebox">
+        <input class="input" id="name-in" placeholder="e.g. ella" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="20" aria-label="Your name">
+        <button class="btn btn-primary">Save name</button>
+      </div>
+      <p class="muted small" id="name-msg">3 to 20 characters: lowercase letters, digits or _, starting with a letter.</p>
+    </form>`;
+}
+
+async function onName(e) {
+  if (e.target.id !== "name-form") return;
+  e.preventDefault();
+  const msg = root.querySelector("#name-msg");
+  const value = root.querySelector("#name-in").value.trim().toLowerCase();
+  if (!NAME_RULE.test(value)) {
+    msg.className = "form-error";
+    msg.textContent = "3 to 20 characters: lowercase letters, digits or _, starting with a letter.";
+    return;
+  }
+  if (!state.info) {
+    msg.className = "form-error";
+    msg.textContent = "Not connected to the network yet.";
+    return;
+  }
+  try {
+    await registerName(value);
+    paintName();
+  } catch (error) {
+    msg.className = "form-error";
+    msg.textContent = error.message.replace(/^the name/, "The name");
+  }
 }
 
 function paintKeys() {
@@ -113,6 +168,7 @@ async function onClick(e) {
     confirmNew = false;
     await useWallet(newPrivateKey());
     reveal = false;
+    paintName();
     paintKeys();
     paintBackup();
   } else if (act === "cancel") {
@@ -128,6 +184,7 @@ async function onFile(e) {
     await walletFromKey(String(data.private_key || "").trim());
     await useWallet(String(data.private_key).trim());
     reveal = false;
+    paintName();
     paintKeys();
     paintBackup();
   } catch {
@@ -169,11 +226,11 @@ async function loadHistory() {
     const box = root.querySelector("#history");
     box.innerHTML = rows.length
       ? `<div class="table-wrap"><table class="table">
-          <thead><tr><th>What</th><th class="num">Amount</th><th>Other address</th><th>Status</th><th>Time</th></tr></thead>
+          <thead><tr><th>What</th><th class="num">Amount</th><th>With</th><th>Status</th><th>Time</th></tr></thead>
           <tbody>${rows
             .map(
               (r) => `<tr><td>${r.what}</td><td class="num ${r.amount > 0 ? "plus" : ""}">${r.amount > 0 ? "+" : "−"}${formatAmount(Math.abs(r.amount))}</td>
-              <td class="mono small" title="${esc(r.other)}">${esc(short(r.other, 18))}</td><td>${r.status}</td><td class="muted small">${r.time}</td></tr>`,
+              <td>${r.other ? who(r.other) : ""}</td><td>${r.status}</td><td class="muted small">${r.time}</td></tr>`,
             )
             .join("")}</tbody></table></div>`
       : `<p class="empty">Nothing yet. <a href="#mine">Mine your first block</a> to receive 3 BAPI.</p>`;

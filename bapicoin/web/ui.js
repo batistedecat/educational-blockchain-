@@ -1,4 +1,5 @@
 // Small shared helpers: formatting, fingerprints, the word list and the chain view.
+import { state } from "./store.js";
 
 export const COIN = 100_000_000;
 
@@ -92,6 +93,20 @@ export function leadingZeros(hash) {
   return /^0*/.exec(hash)[0].length;
 }
 
+/** How to show an address: "you", the owner's name, or a shortened address. */
+export function who(address, { n = 14 } = {}) {
+  if (!address) return "";
+  if (state.wallet && address === state.wallet.address) return `<span class="who you">you</span>`;
+  const name = state.names.get(address);
+  if (name) return `<span class="who" title="${esc(address)}">${esc(name)}</span>`;
+  return `<span class="mono small" title="${esc(address)}">${esc(short(address, n))}</span>`;
+}
+
+export function nameOrShort(address, n = 14) {
+  if (state.wallet && address === state.wallet.address) return "you";
+  return state.names.get(address) || short(address, n);
+}
+
 // ------------------------------------------------------------ word list
 
 export const GLOSSARY = {
@@ -107,6 +122,7 @@ export const GLOSSARY = {
   privatekey: ["Private key", "Your secret number. It controls your coins. Never share it."],
   publickey: ["Public key", "Calculated from the private key. Used by others to check your signatures."],
   address: ["Address", "A short code made from your public key. Share it to receive coins."],
+  name: ["Name", "A short name linked to an address, so people can pay \"ella\" instead of a long code. The payment still goes to the address."],
   signature: ["Signature", "Proof, made with your private key, that you approved a payment."],
   node: ["Node", "A computer that keeps a copy of the chain and checks the rules."],
   merkle: ["Merkle root", "One fingerprint that sums up all the payments in a block."],
@@ -123,14 +139,16 @@ export function term(key, text) {
 
 export function blockCard(b, { selected = false, mineAddress = null, enter = false } = {}) {
   const payments = Math.max(0, b.transactions.length - 1);
-  const minedByYou = mineAddress && b.transactions[0] && b.transactions[0].recipient === mineAddress;
+  const miner = b.transactions[0] ? b.transactions[0].recipient : null;
+  const minedByYou = mineAddress && miner === mineAddress;
+  const minerName = miner && !minedByYou ? state.names.get(miner) : null;
   const foot = b.index === 0 ? "Starting block" : payments ? `${payments} payment${payments > 1 ? "s" : ""}` : "Reward only";
   return `
     <button type="button" class="blk${selected ? " selected" : ""}${enter ? " enter" : ""}" data-index="${b.index}" style="--fp:${fpColor(b.hash)}" aria-label="Block ${b.index}">
       <div class="blk-top"><span class="blk-n">Block ${num(b.index)}</span><span class="blk-age" data-ts="${b.timestamp}">${ago(b.timestamp)}</span></div>
       <div class="blk-row"><span>Previous</span>${b.index === 0 ? `<span class="fp plain">none</span>` : fp(b.previous_hash, 10)}</div>
       <div class="blk-row"><span>Fingerprint</span>${fp(b.hash, 10)}</div>
-      <div class="blk-foot"><span>${foot}</span>${minedByYou ? `<span class="blk-tag">You</span>` : ""}</div>
+      <div class="blk-foot"><span>${foot}</span>${minedByYou ? `<span class="blk-tag">You</span>` : minerName ? `<span class="blk-miner" title="Mined by ${esc(minerName)}">${esc(short(minerName, 12))}</span>` : ""}</div>
     </button>`;
 }
 

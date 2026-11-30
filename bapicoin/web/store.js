@@ -13,6 +13,8 @@ export const state = {
   error: null,
   balance: null, // GET /balance/<address>
   wallet: null, // { privateKey, publicKey, address }
+  names: new Map(), // address -> name
+  addresses: new Map(), // name -> address
 };
 
 const listeners = new Set();
@@ -63,11 +65,65 @@ export async function api(path, { method = "GET", body, retries = 3, timeout = 3
   throw new ApiError(lastError);
 }
 
+let namesLoaded = 0;
+export async function loadNames(force) {
+  if (!force && Date.now() - namesLoaded < 8000) return;
+  const data = await api("/names", { retries: 1 });
+  state.names = new Map(data.names.map((r) => [r.address, r.name]));
+  state.addresses = new Map(data.names.map((r) => [r.name, r.address]));
+  namesLoaded = Date.now();
+}
+
+export function myName() {
+  return state.wallet ? state.names.get(state.wallet.address) || null : null;
+}
+
+export const NAME_RULE = /^[a-z][a-z0-9_]{2,19}$/;
+
+/** Claim a name for this wallet with a record signed by its key (see names.py). */
+export async function registerName(name) {
+  const record = {
+    type: "name",
+    name: name.trim().toLowerCase(),
+    address: state.wallet.address,
+    public_key: state.wallet.publicKey,
+    timestamp: Math.floor(Date.now() / 1000),
+    network: state.info.network,
+    signature: "",
+  };
+  const unsigned = { ...record };
+  delete unsigned.signature;
+  record.signature = await sign(state.wallet.privateKey, canonicalJson(unsigned));
+  await api("/names", { method: "POST", body: { record }, retries: 1 });
+  await loadNames(true);
+  emit();
+  return record.name;
+}
+
+/** A name or an address -> an address, or null if no one has that name. */
+export async function resolveRecipient(text) {
+  const value = text.trim();
+  if (isValidAddress(value)) return value;
+  const name = value.toLowerCase().replace(/^@/, "");
+  if (state.addresses.has(name)) return state.addresses.get(name);
+  try {
+    const record = await api(`/names/${encodeURIComponent(name)}`, { retries: 1 });
+    return record.address;
+  } catch {
+    return null;
+  }
+}
+
 export async function refresh() {
   try {
     state.info = await api("/?format=json", { timeout: 60000 });
     state.online = true;
     state.error = null;
+    try {
+      await loadNames();
+    } catch {
+      /* names are optional; addresses still work */
+    }
     if (state.wallet) state.balance = await api(`/balance/${state.wallet.address}`);
   } catch (error) {
     state.online = false;
@@ -134,6 +190,7 @@ export async function loadWallet() {
 
 export async function useWallet(privateKey) {
   state.wallet = await walletFromKey(privateKey);
+  namesLoaded = 0;
   storeKey(privateKey);
   state.balance = null;
   await refresh();

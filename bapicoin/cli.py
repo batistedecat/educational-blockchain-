@@ -3,7 +3,8 @@
     python -m bapicoin node --port 5001
     python -m bapicoin wallet new
     python -m bapicoin wallet balance
-    python -m bapicoin wallet send --to bapi... --amount 1.5
+    python -m bapicoin wallet name ella
+    python -m bapicoin wallet send --to ella --amount 1.5
     python -m bapicoin mine --blocks 3
 
 Private keys stay on your machine: the wallet signs transactions locally and
@@ -22,6 +23,7 @@ import requests
 
 from . import block as blk
 from . import crypto
+from . import names
 from .transaction import ValidationError, create_transaction, format_amount, parse_amount
 
 DEFAULT_NODE = os.environ.get("BAPICOIN_NODE", "http://127.0.0.1:5001")
@@ -101,8 +103,30 @@ def cmd_wallet_balance(args) -> None:
     print(f"{address}: {data['balance_bapi']} BAPI ({data['balance']} units)")
 
 
+def cmd_wallet_name(args) -> None:
+    wallet = load_wallet(args.wallet)
+    try:
+        names.check_name(names.normalize(args.name))
+    except ValidationError as error:
+        fail(str(error))
+    info = call("GET", f"{args.node}/")
+    record = names.create_record(wallet["private_key"], args.name, info["network"])
+    data = call("POST", f"{args.node}/names", json={"record": record})
+    print(f"{data['message']} ({wallet['address']})")
+
+
+def resolve_recipient(node: str, to: str) -> str:
+    """Accept an address or a registered name."""
+    if crypto.is_valid_address(to):
+        return to
+    record = call("GET", f"{node}/names/{names.normalize(to)}")
+    print(f"{record['name']} is {record['address']}")
+    return record["address"]
+
+
 def cmd_wallet_send(args) -> None:
     wallet = load_wallet(args.wallet)
+    args.to = resolve_recipient(args.node, args.to)
     try:
         amount, fee = parse_amount(args.amount), parse_amount(args.fee)
     except ValidationError as error:
@@ -159,6 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("address", cmd_wallet_address, "print your address"),
         ("balance", cmd_wallet_balance, "show a balance"),
         ("send", cmd_wallet_send, "sign and send coins"),
+        ("name", cmd_wallet_name, "claim a name others can pay"),
     ):
         p = wallet_sub.add_parser(name, help=text)
         p.add_argument("--wallet", default=DEFAULT_WALLET, help="wallet file (default wallet.json)")
@@ -167,9 +192,11 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "balance":
             p.add_argument("--address", help="any address (default: your wallet)")
         if name == "send":
-            p.add_argument("--to", required=True, help="recipient address")
+            p.add_argument("--to", required=True, help="recipient name or address")
             p.add_argument("--amount", required=True, help="amount in BAPI, e.g. 1.5")
             p.add_argument("--fee", default="0.0001", help="fee in BAPI for the miner")
+        if name == "name":
+            p.add_argument("name", help="3 to 20 lowercase letters, digits or _")
 
     mine = sub.add_parser("mine", help="mine blocks on this machine")
     mine.add_argument("--wallet", default=DEFAULT_WALLET)

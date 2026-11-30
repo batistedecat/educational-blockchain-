@@ -505,7 +505,7 @@ function consensus(el) {
 // ------------------------------------------------------------ word list
 
 function words(el) {
-  const order = ["block", "blockchain", "hash", "previous", "mining", "nonce", "difficulty", "target", "reward", "fee", "mempool", "privatekey", "publickey", "address", "signature", "node", "merkle", "consensus"];
+  const order = ["block", "blockchain", "hash", "previous", "mining", "nonce", "difficulty", "target", "reward", "fee", "mempool", "privatekey", "publickey", "address", "name", "signature", "node", "merkle", "consensus"];
   el.innerHTML = `
     <h2>Word list</h2>
     <p>The words used on this site, in plain language. Underlined words anywhere on the site show these explanations when you point at them.</p>

@@ -1,7 +1,7 @@
 // Explorer: the chain drawn as linked blocks, and every block checked by this page.
-import { api, isValidAddress, state } from "../store.js";
+import { api, isValidAddress, resolveRecipient, state } from "../store.js";
 import { hashHeader, meetsDifficulty, merkleRoot, targetHex } from "../sha256.js";
-import { bapi, chainHtml, compact, esc, fp, formatAmount, hashFull, mark, num, short, term, when, ago } from "../ui.js";
+import { bapi, chainHtml, compact, esc, fp, formatAmount, mark, num, term, when, ago, who } from "../ui.js";
 
 let root = null;
 let blocks = [];
@@ -41,10 +41,10 @@ export function render(el, { query }) {
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Look up any address</h2></div>
+      <div class="section-head"><h2>Look up a name or address</h2></div>
       <div class="panel">
         <form class="row" id="lookup">
-          <input class="input mono" id="lookup-addr" placeholder="bapi…" style="flex: 1; min-width: 220px" autocomplete="off" spellcheck="false">
+          <input class="input mono" id="lookup-addr" placeholder="ella or bapi…" style="flex: 1; min-width: 220px" autocomplete="off" spellcheck="false">
           <button class="btn">Look up</button>
         </form>
         <div id="lookup-out" style="margin-top: 12px"></div>
@@ -168,19 +168,25 @@ function paintDetail(b) {
   runChecks(b);
 }
 
+/** One payment as a sentence: "bob pays ella 2.5 BAPI". */
+export function paymentSentence(tx, reward) {
+  if (reward) return `${who(tx.recipient)} ${isYou(tx.recipient) ? "receive" : "receives"} ${bapi(tx.amount)} for mining this block`;
+  return `${who(tx.sender)} ${isYou(tx.sender) ? "pay" : "pays"} ${who(tx.recipient)} ${bapi(tx.amount)}`;
+}
+
+function isYou(address) {
+  return state.wallet && address === state.wallet.address;
+}
+
 function paymentsTable(txs) {
-  const me = state.wallet?.address;
-  const who = (a) => (a === me ? "you" : `<span class="mono small" title="${esc(a)}">${esc(short(a, 16))}</span>`);
   return `<div class="table-wrap"><table class="table">
-    <thead><tr><th>Type</th><th>From</th><th>To</th><th class="num">Amount</th><th class="num">${term("fee", "Tip")}</th></tr></thead>
+    <thead><tr><th>What happened</th><th>Type</th><th class="num">${term("fee", "Tip")}</th></tr></thead>
     <tbody>${txs
       .map((tx, i) => {
         const reward = i === 0 && tx.sender === "COINBASE";
         return `<tr>
+          <td>${paymentSentence(tx, reward)}</td>
           <td>${reward ? `<span class="badge">Mining reward</span>` : "Payment"}</td>
-          <td>${reward ? `<span class="muted">new coins</span>` : who(tx.sender)}</td>
-          <td>${who(tx.recipient)}</td>
-          <td class="num">${bapi(tx.amount)}</td>
           <td class="num">${reward ? "" : formatAmount(tx.fee)}</td>
         </tr>`;
       })
@@ -219,11 +225,9 @@ async function loadMempool() {
       box.innerHTML = `<p class="empty">None at the moment.</p>`;
       return;
     }
-    const me = state.wallet?.address;
-    const who = (a) => (a === me ? "you" : `<span class="mono small" title="${esc(a)}">${esc(short(a, 16))}</span>`);
     box.innerHTML = `<div class="table-wrap"><table class="table">
-      <thead><tr><th>From</th><th>To</th><th class="num">Amount</th><th class="num">Tip</th></tr></thead>
-      <tbody>${data.transactions.map((tx) => `<tr><td>${who(tx.sender)}</td><td>${who(tx.recipient)}</td><td class="num">${bapi(tx.amount)}</td><td class="num">${formatAmount(tx.fee)}</td></tr>`).join("")}</tbody>
+      <thead><tr><th>What will happen</th><th class="num">Tip</th></tr></thead>
+      <tbody>${data.transactions.map((tx) => `<tr><td>${paymentSentence(tx, false)}</td><td class="num">${formatAmount(tx.fee)}</td></tr>`).join("")}</tbody>
     </table></div>
     <div class="row" style="margin-top: 12px"><a class="btn btn-sm" href="#mine?start=1">Mine a block to confirm them</a></div>`;
   } catch {
@@ -233,15 +237,19 @@ async function loadMempool() {
 
 async function lookup(e) {
   e.preventDefault();
-  const address = root.querySelector("#lookup-addr").value.trim();
+  const text = root.querySelector("#lookup-addr").value.trim();
   const out = root.querySelector("#lookup-out");
-  if (!isValidAddress(address)) {
-    out.innerHTML = `<p class="form-error">That is not a valid address. An address starts with "bapi" and has 44 characters in total.</p>`;
+  const address = await resolveRecipient(text);
+  if (!address) {
+    out.innerHTML = isValidAddress(text) || /^bapi/.test(text)
+      ? `<p class="form-error">That is not a valid address. An address starts with "bapi" and has 44 characters in total.</p>`
+      : `<p class="form-error">No one has the name "${esc(text)}".</p>`;
     return;
   }
   try {
     const found = await api(`/balance/${address}`, { retries: 1 });
-    out.innerHTML = `<div class="row"><span>Balance <b>${bapi(found.balance)}</b></span><span class="muted">·</span><span>Payments sent <b>${num(found.nonce)}</b></span>${address === state.wallet?.address ? `<span class="badge">This is you</span>` : ""}</div>`;
+    out.innerHTML = `<div class="row"><span>Balance <b>${bapi(found.balance)}</b></span><span class="muted">·</span><span>Payments sent <b>${num(found.nonce)}</b></span>${address === state.wallet?.address ? `<span class="badge">This is you</span>` : ""}</div>
+      <p class="muted small" style="margin-top: 6px">${state.names.get(address) ? `${esc(state.names.get(address))} · ` : ""}<span class="mono">${esc(address)}</span></p>`;
   } catch (error) {
     out.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
   }

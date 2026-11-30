@@ -1,11 +1,11 @@
 // Send: sign a payment in the browser and follow it until it is in a block.
-import { api, createTransaction, isValidAddress, pendingCount, refresh, state } from "../store.js";
-import { bapi, esc, num, parseAmount, term } from "../ui.js";
+import { api, createTransaction, isValidAddress, pendingCount, refresh, resolveRecipient, state } from "../store.js";
+import { bapi, esc, num, parseAmount, term, who } from "../ui.js";
 
 const FIELD_HELP = {
   sender: "Your address",
   sender_public_key: "Lets anyone check the signature",
-  recipient: "Who receives the coins",
+  recipient: "Who receives the coins (the name is only a shortcut to this)",
   amount: "In units: 1 BAPI = 100,000,000",
   fee: "The tip for the miner, in units",
   nonce: "How many payments you sent before",
@@ -22,14 +22,15 @@ export function render(el) {
   el.innerHTML = `
     <div class="page-head">
       <h1>Send</h1>
-      <p>To pay someone you need their ${term("address", "address")}. They can find it on the Wallet page on their own device.
+      <p>To pay someone, type their ${term("name", "name")} or their ${term("address", "address")}. Both are on the Wallet page on their own device.
       Your browser ${term("signature", "signs")} the payment with your secret key before it leaves this page.</p>
     </div>
     <div class="grid-2">
       <form class="panel stack" id="form" novalidate>
         <div class="panel-title">New payment</div>
-        <label class="field"><span>Their address</span>
-          <input class="input mono" id="to" placeholder="bapi…" autocomplete="off" spellcheck="false">
+        <label class="field"><span>Their name or address</span>
+          <input class="input mono" id="to" placeholder="ella or bapi…" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <div class="resolve" id="resolved" aria-live="polite"></div>
         </label>
         <div class="grid-even" style="gap: 12px">
           <label class="field"><span>Amount (BAPI)</span><input class="input" id="amount" inputmode="decimal" value="1"></label>
@@ -42,6 +43,26 @@ export function render(el) {
       <div id="side"></div>
     </div>`;
   el.querySelector("#form").addEventListener("submit", submit);
+  let lookupRun = 0;
+  el.querySelector("#to").addEventListener("input", async (e) => {
+    const text = e.target.value.trim();
+    const out = el.querySelector("#resolved");
+    const run = ++lookupRun;
+    if (!text) return (out.textContent = "", (out.className = "resolve"));
+    if (/^bapi/.test(text) && !isValidAddress(text)) return (out.textContent = "", (out.className = "resolve"));
+    const address = await resolveRecipient(text);
+    if (run !== lookupRun || !root) return;
+    if (!address) {
+      out.className = "resolve bad";
+      out.textContent = `No one has the name "${text}" yet.`;
+    } else {
+      const name = state.names.get(address);
+      out.className = "resolve ok";
+      out.innerHTML = isValidAddress(text)
+        ? name ? `This address belongs to ${esc(name)}.` : "Valid address. It has no name."
+        : `${esc(name || text)} is <span class="mono">${esc(address.slice(0, 18))}…</span>`;
+    }
+  });
   update();
   paintSide();
   return () => {
@@ -69,10 +90,12 @@ function fail(message) {
 async function submit(e) {
   e.preventDefault();
   root.querySelector("#err").hidden = true;
-  const to = root.querySelector("#to").value.trim();
+  const typed = root.querySelector("#to").value.trim();
+  const to = typed ? await resolveRecipient(typed) : null;
   const amount = parseAmount(root.querySelector("#amount").value);
   const fee = parseAmount(root.querySelector("#fee").value);
-  if (!isValidAddress(to)) return fail('That is not a valid address. An address starts with "bapi" and has 44 characters in total.');
+  if (!to)
+    return fail(/^bapi/.test(typed) ? 'That is not a valid address. An address starts with "bapi" and has 44 characters in total.' : `No one has the name "${typed}". Check the spelling, or ask them for their address.`);
   if (to === state.wallet.address) return fail("That is your own address. Enter someone else's.");
   if (!amount) return fail("Enter an amount above zero, with at most 8 decimals.");
   if (fee === null) return fail("Enter a tip of zero or more, with at most 8 decimals.");
@@ -89,6 +112,7 @@ async function submit(e) {
     const result = await api("/transactions/new", { method: "POST", body: tx, retries: 1 });
     sent = { tx, id: result.tx_id, block: null };
     root.querySelector("#to").value = "";
+    root.querySelector("#resolved").textContent = "";
     await refresh();
     paintSide();
     watch();
@@ -147,8 +171,8 @@ function paintSide() {
         <span class="stage ${final ? "done" : ""}"><span class="dot"></span>${final ? `Final in <a href="#explorer?block=${sent.block}">block ${num(sent.block)}</a>` : "Final"}</span>
       </div>
       <p style="margin-bottom: 14px">${final
-        ? `${bapi(tx.amount)} has been delivered. The payment is now part of the chain.`
-        : `${bapi(tx.amount)} is on its way. It becomes final when the next block is mined.`}</p>
+        ? `You paid ${who(tx.recipient)} ${bapi(tx.amount)}. The payment is now part of the chain.`
+        : `You are paying ${who(tx.recipient)} ${bapi(tx.amount)}. It becomes final when the next block is mined.`}</p>
       ${final ? "" : `<a class="btn" href="#mine?start=1">Mine a block now</a>`}
       <h3 style="margin: 22px 0 6px">What did your browser just do?</h3>
       <p class="muted small" style="margin-bottom: 12px">It wrote the payment below and signed it with your private key. Every node checks the
