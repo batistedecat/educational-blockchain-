@@ -379,6 +379,7 @@ def create_app_from_env() -> Flask:
             allow_private_peers=_env_flag("BAPICOIN_ALLOW_PRIVATE_PEERS", False),
             mine_token=os.environ.get("BAPICOIN_MINE_TOKEN") or None,
             mining_max_seconds=float(os.environ.get("BAPICOIN_MINING_MAX_SECONDS", "60")),
+            requests_per_minute=int(os.environ.get("BAPICOIN_REQUESTS_PER_MINUTE", "60")),
         )
     )
 

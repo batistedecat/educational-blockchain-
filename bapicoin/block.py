@@ -54,10 +54,17 @@ def meets_difficulty(block_hash: str, difficulty: int) -> bool:
     return int(block_hash, 16) < target_for(difficulty)
 
 
-def mine(template: dict, max_seconds: float | None = None) -> dict | None:
+def mine(
+    template: dict,
+    max_seconds: float | None = None,
+    start_nonce: int = 0,
+    max_tries: int | None = None,
+) -> dict | None:
     """Try nonces until the header hash is below the target.
 
-    Returns the finished block, or None if ``max_seconds`` ran out first.
+    Returns the finished block, or None if ``max_seconds`` ran out or
+    ``max_tries`` nonces (counting from ``start_nonce``) were tried first.
+    Calling it in chunks lets a user interface show progress.
     The header is serialised once and only the nonce digits change, which
     keeps this pure-Python loop reasonably fast.
     """
@@ -67,7 +74,8 @@ def mine(template: dict, max_seconds: float | None = None) -> dict | None:
     prefix += b'"nonce":'
     target = target_for(block["difficulty"])
     deadline = None if max_seconds is None else time.monotonic() + max_seconds
-    nonce = 0
+    nonce = start_nonce
+    end = None if max_tries is None else start_nonce + max_tries
     while True:
         digest = sha256_hex(prefix + str(nonce).encode() + suffix)
         if int(digest, 16) < target:
@@ -75,6 +83,8 @@ def mine(template: dict, max_seconds: float | None = None) -> dict | None:
             block["hash"] = digest
             return block
         nonce += 1
+        if end is not None and nonce >= end:
+            return None
         if deadline is not None and nonce % 20_000 == 0 and time.monotonic() > deadline:
             return None
 

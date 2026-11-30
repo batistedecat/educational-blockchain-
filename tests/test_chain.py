@@ -163,3 +163,14 @@ def test_reward_halving(params):
     assert params.block_reward_at(0) == params.block_reward
     assert params.block_reward_at(params.halving_interval) == params.block_reward // 2
     assert params.block_reward_at(params.halving_interval * 100) == 0
+
+
+def test_mining_in_chunks_finds_the_same_block(chain, alice):
+    template = chain.block_template(alice.address)
+    full = blk.mine(template)
+    nonce, found = 0, None
+    while found is None:
+        found = blk.mine(template, start_nonce=nonce, max_tries=1000)
+        nonce += 1000
+    assert found == full
+    assert chain.add_block(found) == "added"
