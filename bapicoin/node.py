@@ -153,6 +153,8 @@ class Node:
         try:
             status = self.blockchain.add_block(block)
         except ValidationError as error:
+            index = block.get("index") if isinstance(block, dict) else None
+            log.warning("refused block %s from %s: %s", index, origin or "a miner", error)
             return f"invalid block: {error}", 400
         if status == "added":
             self.save()
@@ -194,6 +196,7 @@ def create_app(config: NodeConfig | None = None) -> Flask:
             # Behind a proxy (Render) the client IP is the first X-Forwarded-For entry.
             client = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
             if not limiter.allow(client):
+                log.warning("rate limit hit by %s on %s", client, request.path)
                 return error("too many requests, slow down", 429)
         return None
 
@@ -290,6 +293,7 @@ def create_app(config: NodeConfig | None = None) -> Flask:
         except ValidationError as exc:
             if "already known" in str(exc):
                 return jsonify({"message": "transaction already known", "tx_id": tx_id(tx)}), 200
+            log.warning("refused payment: %s", exc)
             return error(str(exc))
         node.save()
         node.peers.broadcast("/transactions/new", tx)
@@ -450,6 +454,8 @@ def _env_flag(name: str, default: bool) -> bool:
 
 def create_app_from_env() -> Flask:
     """Build the app from BAPICOIN_* environment variables (used by gunicorn)."""
+    # Show the node's own messages (refused blocks, syncing) in the server log.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     peers = [p for p in os.environ.get("BAPICOIN_PEERS", "").split(",") if p.strip()]
     return create_app(
         NodeConfig(

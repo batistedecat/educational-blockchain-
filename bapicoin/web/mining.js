@@ -30,6 +30,7 @@ function emit(kind) {
 }
 
 let controller = null;
+let lastRefusal = null; // the node's last reason for refusing one of our blocks
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function stopMining() {
@@ -153,14 +154,19 @@ async function mineOne(signal) {
       return null;
     }
   } catch (error) {
-    if (/previous|index|timestamp/.test(error.message)) {
+    // A refusal because the chain moved on is normal: try again on top of it.
+    // The same refusal twice in a row is a real problem, so show it.
+    if (/previous|index|timestamp/.test(error.message) && error.message !== lastRefusal) {
+      lastRefusal = error.message;
       mining.notice = "The chain moved on while you were guessing. Trying again on top of it.";
       emit("notice");
       return null;
     }
+    lastRefusal = null;
     mining.error = `The node did not accept the block: ${error.message}`;
     return null;
   }
+  lastRefusal = null;
   await sleep(300);
   return {
     index: block.index,
