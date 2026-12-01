@@ -4,27 +4,28 @@
 :root {
   /* Dark only. Warm near-black instead of blue-grey, one amber accent, and
      green and red only to mean "valid" and "broken". */
-  --bg: #131210;
-  --surface: #1b1a17;
-  --surface-2: #211f1c;
-  --ink: #ecebe6;
-  --ink-2: #cbc8c0;
-  --muted: #a5a199;
-  --line: #2d2b27;
-  --line-2: #3d3a35;
-  --accent: #e2b65c;
-  --accent-ink: #1a1408;
-  --accent-soft: #2f2716;
-  --ok: #7cc79a;
-  --ok-soft: #1a2a20;
-  --bad: #ea8571;
-  --bad-soft: #321e19;
-  --zero: #e2b65c;
-  --radius: 8px;
-  --radius-sm: 6px;
+  /* Neutral greys with one blue accent. */
+  --bg: #121315;
+  --surface: #191a1d;
+  --surface-2: #202125;
+  --ink: #e6e7e9;
+  --ink-2: #c3c5c9;
+  --muted: #92959b;
+  --line: #2a2c30;
+  --line-2: #3a3d42;
+  --accent: #5e9eea;
+  --accent-ink: #0b1626;
+  --accent-soft: #18263a;
+  --ok: #6cc08f;
+  --ok-soft: #182820;
+  --bad: #e27a6e;
+  --bad-soft: #2f1c1a;
+  --zero: #5e9eea;
+  --radius: 6px;
+  --radius-sm: 5px;
   --shadow: none;
-  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
 }
 
@@ -60,9 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 .topbar-inner {
@@ -133,7 +132,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:hover { background: var(--surface-2); border-color: var(--muted); text-decoration: none; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-.btn-primary:hover { background: #ebc477; border-color: #ebc477; }
+.btn-primary:hover { background: #77aef0; border-color: #77aef0; }
 .btn-lg { height: 46px; padding: 0 22px; font-size: 16px; }
 .btn-sm { height: 30px; padding: 0 10px; font-size: 13px; }
 .btn-link { border: 0; background: none; color: var(--accent); padding: 0; height: auto; cursor: pointer; font-weight: 500; }
@@ -620,3 +619,15 @@ body.setup .wallet-chip, body.setup .nextstep { display: none; }
 @media (max-width: 700px) {
   .result-line .muted { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ------------------------------------------------------------ basic pass
+   Plain system font, flat controls, no rounded pills or soft fills. */
+.btn { font-weight: 500; transition: none; }
+.btn-primary { font-weight: 500; }
+.tabs a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--ink); }
+.input:focus { box-shadow: none; }
+.pulse { animation: none; }
+.work, .box { border-color: var(--line); }
+.meter { height: 4px; border-radius: 0; }
+.meter > div { background: var(--ink-2); }
+.badge { border-radius: 4px; }
