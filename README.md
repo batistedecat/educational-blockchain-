@@ -54,12 +54,17 @@ wallet, curl) still get the API. It is plain HTML, CSS and JavaScript in
 
 The site is written for people with no technical background. Underlined words
 show a plain explanation when you point at them, and a "next step" line always
-says what to do next. It has five sections:
+says what to do next. A first visit opens on one short page that asks for a
+name and makes a personal wallet (a new key pair and address) with one button.
+After that the site has these sections, and a "View blockchain" button in the
+header on every page:
 
-* **Mine**: mine 1 to 10 blocks with one click. The block being mined is drawn
-  field by field, and you watch the guesses, the fingerprint and the target as
-  they happen. Mining runs in your browser on several threads.
-* **Explorer**: the chain drawn as linked blocks (hover a fingerprint to see
+* **Mine**: your wallet (name, balance, address, private key) on the side, and
+  mining of 1 to 10 blocks with one click. You watch every guess and its
+  fingerprint against the target as it happens; when one wins, the page shows
+  the steps in order: solution found, block mined, sent to the network.
+  Mining runs in your browser on several threads.
+* **Blockchain** (the explorer): the chain drawn as linked blocks (hover a fingerprint to see
   the link to the next block), what every field means, and checks the page
   recalculates itself (fingerprint, mining puzzle, payments, link).
 * **Send**: pay another address, follow the payment from signed to waiting to
@@ -70,10 +75,10 @@ says what to do next. It has five sections:
   past (break a practice chain and try to repair it), signatures and
   consensus, plus a word list.
 
-The wallet is created in the browser and kept there (`localStorage`): the
+The wallet is created in the browser when you press "Make personal wallet" and kept there (`localStorage`): the
 private key never leaves your device, and payments are signed in the page.
 
-**Names.** The first step on the site is choosing a name. After that, people
+**Names.** The name typed on the welcome page is registered to the new wallet. After that, people
 can pay "ella" instead of a 44-character address, and payments read as
 "bob pays ella 2 BAPI" in the explorer and the history. How it works
 (`bapicoin/names.py`):

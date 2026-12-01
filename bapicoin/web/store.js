@@ -178,14 +178,39 @@ function storeKey(key) {
   }
 }
 
+/** The wallet saved in this browser, or null on a first visit (the welcome page makes one). */
 export async function loadWallet() {
-  let key = readStoredKey();
-  if (!key || !/^[0-9a-f]{64}$/.test(key)) {
-    key = newPrivateKey();
-    storeKey(key);
-  }
-  state.wallet = await walletFromKey(key);
+  const key = readStoredKey();
+  state.wallet = key && /^[0-9a-f]{64}$/.test(key) ? await walletFromKey(key) : null;
   return state.wallet;
+}
+
+/** Make a new key pair, save it in this browser and use it. */
+export async function createWallet() {
+  await useWallet(newPrivateKey());
+  return state.wallet;
+}
+
+// Set once a person has finished the welcome page, so it is not shown again
+// while the list of names is still loading.
+const SETUP_KEY = "bapicoin.setup.v1";
+
+export function isSetUp() {
+  if (!state.wallet) return false;
+  if (myName()) return true;
+  try {
+    return localStorage.getItem(SETUP_KEY) === state.wallet.address;
+  } catch {
+    return false;
+  }
+}
+
+export function markSetUp() {
+  try {
+    if (state.wallet) localStorage.setItem(SETUP_KEY, state.wallet.address);
+  } catch {
+    /* private window: the welcome page may show again next visit */
+  }
 }
 
 export async function useWallet(privateKey) {

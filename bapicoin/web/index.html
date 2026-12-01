@@ -27,12 +27,17 @@
       </a>
       <nav class="tabs" aria-label="Sections">
         <a href="#mine" data-route="mine">Mine</a>
-        <a href="#explorer" data-route="explorer">Explorer</a>
         <a href="#send" data-route="send">Send</a>
         <a href="#wallet" data-route="wallet">Wallet</a>
         <a href="#learn" data-route="learn">Learn</a>
       </nav>
-      <a class="wallet-chip" href="#wallet" id="wallet-chip" title="Your wallet"><span id="chip-balance">…</span></a>
+      <div class="topbar-end">
+        <a class="wallet-chip" href="#wallet" id="wallet-chip" title="Your wallet"><span id="chip-balance">…</span></a>
+        <a class="btn btn-sm chain-btn" href="#explorer" id="chain-btn" data-route="explorer">
+          <svg viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="5" width="9" height="10" rx="1.5"></rect><rect x="18" y="5" width="9" height="10" rx="1.5"></rect><path d="M10 10h8"></path></svg>
+          View blockchain
+        </a>
+      </div>
     </div>
   </header>
 

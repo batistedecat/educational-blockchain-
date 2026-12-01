@@ -28,7 +28,7 @@ def test_browsers_get_the_web_page(client):
 
 @pytest.mark.parametrize(
     "path",
-    ["app.js", "app.css", "sha256.js", "miner-worker.js", "views/mine.js", "views/explorer.js", "vendor/noble-ed25519.js"],
+    ["app.js", "app.css", "sha256.js", "miner-worker.js", "views/welcome.js", "views/mine.js", "views/explorer.js", "vendor/noble-ed25519.js"],
 )
 def test_web_files_are_served(client, path):
     response = client.get(f"/static/{path}")

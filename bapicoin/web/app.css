@@ -505,3 +505,118 @@ pre.json { background: var(--surface-2); border: 1px solid var(--line); border-r
 .page-head p { color: var(--muted); }
 .blk { background: none; }
 .table td { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+
+/* ------------------------------------------------------------ guided flow
+   A welcome page that makes the wallet, then the Mine page with the wallet
+   beside it. "View blockchain" stays in the header on every page. */
+
+.topbar-end { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+.chain-btn { gap: 8px; font-size: 13.5px; height: 32px; padding: 0 12px; }
+.chain-btn svg { width: 20px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.chain-btn[aria-current="page"] { border-color: var(--accent); color: var(--accent); }
+
+/* Before a wallet exists: only the brand and the blockchain button. */
+body.setup .tabs { visibility: hidden; }
+body.setup .wallet-chip, body.setup .nextstep { display: none; }
+
+.welcome { max-width: 440px; margin: 8vh auto 0; }
+.welcome h1 { font-size: 30px; }
+.welcome-lead { color: var(--muted); font-size: 16px; margin-top: 12px; }
+.welcome-form { display: flex; flex-direction: column; gap: 8px; margin-top: 32px; }
+.welcome-form label, .welcome-restore label { font-weight: 500; font-size: 14px; }
+.welcome-form .btn { margin-top: 14px; width: 100%; }
+.input-lg { height: 48px; font-size: 17px; padding: 0 14px; }
+.welcome-restore { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.welcome-restore form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.welcome-restore .btn { align-self: flex-start; }
+
+/* Mine: wallet on the left, the work on the right. */
+.mine-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; align-items: start; }
+.side { position: sticky; top: 84px; padding-right: 32px; border-right: 1px solid var(--line); min-height: 320px; }
+.side-title { font-size: 14px; font-weight: 500; color: var(--muted); }
+.side-name { font-size: 22px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.side-item { margin-top: 22px; }
+.side-label { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.side .balance { font-size: 26px; }
+.side-code { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; line-height: 1.5; }
+.side-item .btn-link { margin-top: 4px; font-size: 13.5px; }
+.side-item p { margin-top: 4px; }
+.side-note { margin-top: 22px; color: var(--ink-2); }
+.side-links { display: flex; gap: 18px; margin-top: 26px; font-size: 14px; }
+
+.mine-main .page-head { margin-bottom: 24px; }
+.mine-main .mine-controls { margin-top: 0; justify-content: space-between; }
+.mine-main .mine-controls #go { min-width: 200px; }
+#expect, #pending-note, #mine-error, #mine-notice { margin-top: 10px; }
+#expect:empty { display: none; }
+
+.work { padding: 0; overflow: hidden; margin-top: 24px; }
+.work-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.work-head .state { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.work-head .state.ok { color: var(--ok); }
+.work-meta { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 12px 18px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.work-meta .muted { margin-right: 4px; }
+.compare .hash-full.win { color: var(--ok); }
+
+.attempts { padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.attempts-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+.attempts-log { font-family: var(--mono); font-size: 12.5px; min-height: 234px; color: var(--muted); }
+.attempts-log > p { font-family: var(--sans); font-size: 13.5px; padding-top: 4px; max-width: 520px; }
+.attempts-log > div { display: grid; grid-template-columns: 92px minmax(0, 1fr) 96px; gap: 14px; line-height: 19.5px; white-space: nowrap; }
+.attempts-log > div:nth-child(n+6) { opacity: 0.75; }
+.attempts-log > div:nth-child(n+9) { opacity: 0.5; }
+.attempts-log .n { color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.attempts-log .h { overflow: hidden; text-overflow: ellipsis; }
+.attempts-log .v { text-align: right; font-family: var(--sans); font-size: 12px; }
+.attempts-log .win { color: var(--ok); opacity: 1 !important; }
+.attempts-log .win .n, .attempts-log .win .v { color: var(--ok); font-weight: 500; }
+.attempts .meter { margin-top: 12px; }
+.attempts #meter-label { margin-top: 6px; }
+
+.outcome { list-style: none; margin: 24px 0 0; padding: 0; scroll-margin: 80px; }
+.outcome li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); transition: opacity 0.2s; }
+.outcome li:first-child { border-top: 0; padding-top: 0; }
+.outcome li b { font-weight: 600; display: block; }
+.outcome li p { color: var(--ink-2); font-size: 14px; margin-top: 2px; }
+.outcome li.todo { opacity: 0.45; }
+.outcome li.ok b { color: var(--ink); }
+.outcome li.bad b { color: var(--bad); }
+.outcome .mark { width: 20px; height: 20px; }
+
+@media (max-width: 900px) {
+  .mine-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .side { position: static; border-right: 0; padding-right: 0; min-height: 0; padding-bottom: 22px; border-bottom: 1px solid var(--line);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+  .side-title, .side-name, .side-note, .side-links { grid-column: 1 / -1; }
+  .side-item { margin-top: 16px; }
+}
+@media (max-width: 700px) {
+  .topbar-end { order: 2; gap: 12px; }
+  .wallet-chip { display: none; }
+  .chain-btn { height: 30px; padding: 0 10px; font-size: 13px; }
+  .welcome { margin-top: 4vh; }
+  .welcome h1 { font-size: 25px; }
+  body.setup .tabs { display: none; }
+  .topbar-inner { padding-bottom: 10px; }
+  body:not(.setup) .topbar-inner { padding-bottom: 0; }
+  /* The wallet as a short summary above the mining: name and balance on one
+     line, the address below. The private key stays on the Wallet page. */
+  .side { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding-bottom: 18px; }
+  .side-title { display: none; }
+  .side-name { grid-column: 1; font-size: 20px; }
+  .side-balance { grid-column: 2; grid-row: 1; margin-top: 0; text-align: right; }
+  .side-balance .side-label { display: none; }
+  .side .balance { font-size: 20px; }
+  .side-item:not(.side-balance) { grid-column: 1 / -1; margin-top: 12px; }
+  .side-key { display: none; }
+  .side-links { margin-top: 12px; }
+  .mine-main .mine-controls #go { flex: 1 1 100%; }
+  .attempts-log { min-height: 0; }
+  .attempts-log > div { grid-template-columns: 70px minmax(0, 1fr); gap: 10px; }
+  .attempts-log .v { display: none; }
+  .work-meta { padding: 10px 12px; gap: 4px 18px; }
+  .work-head, .attempts { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 700px) {
+  .result-line .muted { grid-column: 1 / -1; grid-row: 2; }
+}

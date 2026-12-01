@@ -15,6 +15,10 @@ export const mining = {
   hash: null,
   started: 0,
   found: null, // the last block found, for the animation
+  // After a solution: "found" -> "mined" -> "sending" -> "sent" (or "refused"),
+  // shown one after another on the Mine page.
+  stage: null,
+  outcome: null, // { index, nonce, hash, tried, seconds, reward, payments, zeros }
   results: [], // one line per block in this session
   notice: null,
   error: null,
@@ -32,6 +36,12 @@ function emit(kind) {
 let controller = null;
 let lastRefusal = null; // the node's last reason for refusing one of our blocks
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const STAGE_PAUSE = 700;
+
+function setStage(stage) {
+  mining.stage = stage;
+  emit("stage");
+}
 
 export function stopMining() {
   if (controller) controller.abort();
@@ -41,7 +51,7 @@ export async function startMining(count) {
   if (mining.running || !state.wallet) return;
   controller = new AbortController();
   const signal = controller.signal;
-  Object.assign(mining, { running: true, total: count, current: 0, results: [], notice: null, error: null, found: null });
+  Object.assign(mining, { running: true, total: count, current: 0, results: [], notice: null, error: null, found: null, stage: null, outcome: null });
   emit("start");
   try {
     while (mining.current < count && !signal.aborted) {
@@ -144,12 +154,28 @@ async function mineOne(signal) {
   mining.found = block;
   mining.seconds = seconds;
   mining.phase = "share";
+  mining.outcome = {
+    index: block.index,
+    nonce: result.nonce,
+    hash: result.hash,
+    tried: result.tried,
+    seconds,
+    reward: block.transactions[0].amount,
+    payments: block.transactions.length - 1,
+  };
+  // The three steps after a solution, paced so each one can be read.
+  setStage("found");
   emit("solved");
+  await sleep(STAGE_PAUSE);
+  setStage("mined");
+  await sleep(STAGE_PAUSE);
+  setStage("sending");
 
   try {
     const answer = await api("/blocks", { method: "POST", body: { block }, retries: 1 });
     if (answer.message !== "block added") {
       mining.notice = "Another computer added this block first. Trying again on top of theirs.";
+      setStage("refused");
       emit("notice");
       return null;
     }
@@ -159,15 +185,18 @@ async function mineOne(signal) {
     if (/previous|index|timestamp/.test(error.message) && error.message !== lastRefusal) {
       lastRefusal = error.message;
       mining.notice = "The chain moved on while you were guessing. Trying again on top of it.";
+      setStage("refused");
       emit("notice");
       return null;
     }
     lastRefusal = null;
     mining.error = `The node did not accept the block: ${error.message}`;
+    setStage("refused");
     return null;
   }
+  setStage("sent");
   lastRefusal = null;
-  await sleep(300);
+  await sleep(mining.current < mining.total ? 1600 : 300);
   return {
     index: block.index,
     hash: block.hash,

@@ -16,7 +16,7 @@ export function render(el, { query }) {
   selected = query.has("block") ? Number(query.get("block")) : null;
   el.innerHTML = `
     <div class="page-head">
-      <h1>Explorer</h1>
+      <h1>Blockchain</h1>
       <p>Every block is public. This page checks each ${term("hash", "fingerprint")} itself, so you don't have to trust the server.</p>
     </div>
     <p class="summary" id="stats"></p>
